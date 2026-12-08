@@ -26,7 +26,7 @@ jobs:
           dotnet-version: '8.0.x'
 
       - name: Install SonarScanner and coverage tool
-       run: |
+        run: |
           dotnet tool install --global dotnet-sonarscanner
           dotnet tool install --global dotnet-coverage
 
@@ -35,8 +35,8 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           dotnet sonarscanner begin \
-            /k:"project-studying-dotnet_Streetcode-Server-December2026" \
-            /o:"project-studying-dotnet" \
+            /k:"YOUR_PROJECT_KEY" \
+            /o:"YOUR_ORGANIZATION_KEY" \
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml
 

@@ -35,8 +35,8 @@ jobs:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: |
           dotnet sonarscanner begin \
-            /k:"YOUR_PROJECT_KEY" \
-            /o:"YOUR_ORGANIZATION_KEY" \
+            /k:"project-studying-dotnet_Streetcode-Server-December2026" \
+            /o:"project-studying-dotnet" \
             /d:sonar.token="$SONAR_TOKEN" \
             /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml
 

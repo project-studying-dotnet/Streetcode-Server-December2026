@@ -1,0 +1,42 @@
+name: SonarQube analysis
+
+on:
+  push:
+    branches: [dev]
+  pull_request:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+jobs:
+  sonar:
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Install SonarScanner for .NET
+        run: dotnet tool install --global dotnet-sonarscanner
+
+      - name: Build and analyze
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          dotnet sonarscanner begin \
+            /k:"project-studying-dotnet_Streetcode-Server-December2026" \
+            /o:"project-studying-dotnet" \
+            /d:sonar.token="$SONAR_TOKEN"
+
+          dotnet build "Streetcode/Streetcode.sln" --no-incremental
+
+          dotnet sonarscanner end /d:sonar.token="$SONAR_TOKEN"

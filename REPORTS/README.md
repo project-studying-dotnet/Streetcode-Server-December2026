@@ -1,0 +1,8 @@
+# DevOps Reports
+
+Weekly DevOps reports for the StreetCode project, one file per period.
+A new report is added every Thursday as a pull request into `dev`.
+
+| Report | Period | Author |
+|---|---|---|
+| [REPORT_10.12.2026.md](REPORT_10.12.2026.md) | 07.12.2026 – 10.12.2026 | Oleksandr Korchenko |

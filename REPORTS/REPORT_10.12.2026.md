@@ -79,7 +79,7 @@ This was the first week of the course. The week-1 requirement is met a day early
 - Get the team's answers on the open questions: where the cart disappears, which environments and which AWS account, who owns CI, branch naming.
 - Build the K3s staging (HC-23) once the account is agreed, with Redis for user sessions (HC-19).
 - Hide the Hangfire dashboard `/dash`, which is open without login (HC-24).
-- Raise with the backend developers: secrets in `appsettings*.json`, `Users.Password` as `nvarchar(20)`, the .NET 6 → .NET 8 upgrade, and a `/health` endpoint.
+- Raise with the backend developers: secrets in `appsettings*.json`, `Users.Password` as `nvarchar(20)`, the .NET 6 → .NET 10 LTS upgrade (.NET 8 and 9 are out of support since 10.11.2026; see #2), and a `/health` endpoint.
 
 ## Tools and Technologies Used
 

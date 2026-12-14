@@ -35,6 +35,7 @@ The backend for Streetcode.
   - [Set up the database](#set-up-the-database)
   - [Run locally](#run-locally)
   - [Connect to the local database](#connect-to-the-local-database)
+  - [Run with Docker Compose](#run-with-docker-compose)
   - [Run with Docker](#run-with-docker)
 - [🧪 Usage](#usage)
   - [Swagger UI](#swagger-ui)
@@ -123,6 +124,37 @@ git clone git@github.com:project-studying-dotnet/Streetcode-Server-December2026.
 14. Select **OK**.
 
 Connect to the local instance with username `sa` and password `Admin@1234`. These credentials are for the localhost exercise.
+
+### Run with Docker Compose
+
+Starts MS SQL and the API locally. Needs Docker with the Compose plugin.
+
+1. Create your `.env` from the template:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+2. In `.env`, set `SA_PASSWORD` (8+ characters with upper case, lower case,
+   digits and symbols) and `BLOB_STORE_KEY` (exactly 32 characters, for
+   example from `openssl rand -hex 16`). Keep the key: files stored with one
+   key cannot be read with another.
+
+3. Build and start the stack:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+4. Open Swagger UI at <http://localhost:5000/swagger>. The API runs with the
+   `Local` environment. Change the ports with `API_PORT` and
+   `MS_SQL_DB_PORT` in `.env`.
+
+Both ports listen on `127.0.0.1` only. The API container runs as a non-root
+user with a read-only file system.
+
+Stop the stack with `docker compose down`. Add `-v` to delete the database
+and stored files as well.
 
 ### Run with Docker
 

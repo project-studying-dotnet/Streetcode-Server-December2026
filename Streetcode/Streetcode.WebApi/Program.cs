@@ -39,12 +39,19 @@ app.UseHangfireDashboard("/dash");
 
 if (app.Environment.EnvironmentName != "Local")
 {
+    const string parseZipFileJobId = "parse-zip-file-from-web";
+    const string cleanBlobStorageJobId = "clean-blob-storage";
+
     BackgroundJob.Schedule<WebParsingUtils>(
     wp => wp.ParseZipFileFromWebAsync(), TimeSpan.FromMinutes(1));
     RecurringJob.AddOrUpdate<WebParsingUtils>(
-        wp => wp.ParseZipFileFromWebAsync(), Cron.Monthly);
+        parseZipFileJobId,
+        wp => wp.ParseZipFileFromWebAsync(),
+        Cron.Monthly);
     RecurringJob.AddOrUpdate<BlobService>(
-        b => b.CleanBlobStorage(), Cron.Monthly);
+        cleanBlobStorageJobId,
+        b => b.CleanBlobStorage(),
+        Cron.Monthly);
 }
 
 app.MapControllers();

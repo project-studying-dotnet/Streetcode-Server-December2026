@@ -2,7 +2,8 @@ using Hangfire;
 using Streetcode.BLL.Services.BlobStorageService;
 using Streetcode.WebApi.Extensions;
 using Streetcode.WebApi.Utils;
-using Streetcode.WebApi;
+
+namespace Streetcode.WebApi;
 
 public partial class Program
 {
@@ -18,6 +19,7 @@ public partial class Program
         builder.Services.ConfigurePayment(builder);
         builder.Services.ConfigureInstagram(builder);
         builder.Services.ConfigureSerilog(builder);
+
         var app = builder.Build();
 
         if (app.Environment.EnvironmentName == "Local")
@@ -44,12 +46,19 @@ public partial class Program
 
         if (app.Environment.EnvironmentName != "Local")
         {
+            const string parseZipFileJobId = "parse-zip-file-from-web";
+            const string cleanBlobStorageJobId = "clean-blob-storage";
+
             BackgroundJob.Schedule<WebParsingUtils>(
-            wp => wp.ParseZipFileFromWebAsync(), TimeSpan.FromMinutes(1));
+                wp => wp.ParseZipFileFromWebAsync(), TimeSpan.FromMinutes(1));
             RecurringJob.AddOrUpdate<WebParsingUtils>(
-                wp => wp.ParseZipFileFromWebAsync(), Cron.Monthly);
+                parseZipFileJobId,
+                wp => wp.ParseZipFileFromWebAsync(),
+                Cron.Monthly);
             RecurringJob.AddOrUpdate<BlobService>(
-                b => b.CleanBlobStorage(), Cron.Monthly);
+                cleanBlobStorageJobId,
+                b => b.CleanBlobStorage(),
+                Cron.Monthly);
         }
 
         app.MapControllers();

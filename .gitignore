@@ -345,4 +345,8 @@ healthchecksdb
 # BlobStorage
 BlobStorageFolder/
 BlobStorageTestFolder/
+
+# VS Code local settings
+.vscode/
+
 .env

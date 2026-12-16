@@ -348,3 +348,5 @@ BlobStorageTestFolder/
 
 # VS Code local settings
 .vscode/
+
+.env

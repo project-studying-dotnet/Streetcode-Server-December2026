@@ -81,18 +81,13 @@ namespace Streetcode.BLL.MediatR.Newss.GetNewsAndLinksByUrl
                 randomNewsTitleAndLink.Title = news[newsIndex].Title;
             }
 
-            var newsDTOWithUrls = new NewsDTOWithURLs();
-            newsDTOWithUrls.RandomNews = randomNewsTitleAndLink;
-            newsDTOWithUrls.News = newsDTO;
-            newsDTOWithUrls.NextNewsUrl = nextNewsLink;
-            newsDTOWithUrls.PrevNewsUrl = prevNewsLink;
-
-            if (newsDTOWithUrls is null)
+            var newsDTOWithUrls = new NewsDTOWithURLs
             {
-                string errorMsg = $"No news by entered Url - {url}";
-                _logger.LogError(request, errorMsg);
-                return Result.Fail(errorMsg);
-            }
+                News = newsDTO,
+                PrevNewsUrl = prevNewsLink,
+                NextNewsUrl = nextNewsLink,
+                RandomNews = randomNewsTitleAndLink
+            };
 
             return Result.Ok(newsDTOWithUrls);
         }

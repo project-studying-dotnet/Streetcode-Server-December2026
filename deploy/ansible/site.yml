@@ -1,0 +1,14 @@
+- name: Provision the host and deploy Streetcode
+  hosts: streetcode
+  become: true
+  roles:
+    - provision
+    - deploy
+    # Jenkins controller in Docker + build agent on the host.
+    # Run only Jenkins with: ansible-playbook site.yml --tags jenkins
+    - role: jenkins
+      tags: [jenkins]
+    # MS SQL for the Elastic Beanstalk API, no restart of the stack.
+    # Only with: ansible-playbook site.yml --tags eb_sql
+    - role: eb_sql_proxy
+      tags: [never, eb_sql]

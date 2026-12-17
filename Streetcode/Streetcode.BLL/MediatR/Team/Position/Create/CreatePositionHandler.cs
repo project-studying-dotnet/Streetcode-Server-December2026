@@ -32,7 +32,7 @@ namespace Streetcode.BLL.MediatR.Team.Create
                     Position = request.position.Position
                 });
 
-                if (_repository.SaveChanges() == 0)
+                if (await _repository.SaveChangesAsync() == 0)
                 {
                     const string errorMsg = "Failed to create a position";
                     _logger.LogError(request, errorMsg);

@@ -26,6 +26,9 @@ public class CreatePositionHandlerTests
         _repositoryWrapperMock
             .Setup(wrapper => wrapper.PositionRepository)
             .Returns(_positionRepositoryMock.Object);
+        _repositoryWrapperMock
+            .Setup(wrapper => wrapper.SaveChanges())
+            .Returns(1);
 
         _handler = new CreatePositionHandler(
             _mapperMock.Object,
@@ -119,6 +122,55 @@ public class CreatePositionHandlerTests
         _repositoryWrapperMock
             .Setup(wrapper => wrapper.SaveChanges())
             .Throws(new InvalidOperationException(expectedError));
+
+        // Act
+        var result = await _handler.Handle(query, CancellationToken.None);
+
+        // Assert
+        result.IsFailed.Should().BeTrue();
+        result.Errors.Should().ContainSingle()
+            .Which.Message.Should().Be(expectedError);
+        _loggerMock.Verify(logger => logger.LogError(query, expectedError), Times.Once);
+        _mapperMock.Verify(
+            mapper => mapper.Map<PositionDTO>(It.IsAny<object>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_CreateAsyncThrows_ReturnsFailWithExceptionMessageAndLogsError()
+    {
+        // Arrange
+        const string expectedError = "Database is unavailable";
+        var query = CreateQuery();
+
+        _positionRepositoryMock
+            .Setup(repository => repository.CreateAsync(It.IsAny<Positions>()))
+            .ThrowsAsync(new InvalidOperationException(expectedError));
+
+        // Act
+        var result = await _handler.Handle(query, CancellationToken.None);
+
+        // Assert
+        result.IsFailed.Should().BeTrue();
+        result.Errors.Should().ContainSingle()
+            .Which.Message.Should().Be(expectedError);
+        _loggerMock.Verify(logger => logger.LogError(query, expectedError), Times.Once);
+        _repositoryWrapperMock.Verify(wrapper => wrapper.SaveChanges(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_NothingSaved_ReturnsFailAndLogsError()
+    {
+        // Arrange
+        const string expectedError = "Failed to create a position";
+        var query = CreateQuery();
+
+        _positionRepositoryMock
+            .Setup(repository => repository.CreateAsync(It.IsAny<Positions>()))
+            .ReturnsAsync(new Positions());
+        _repositoryWrapperMock
+            .Setup(wrapper => wrapper.SaveChanges())
+            .Returns(0);
 
         // Act
         var result = await _handler.Handle(query, CancellationToken.None);

@@ -23,14 +23,21 @@ namespace Streetcode.BLL.MediatR.Team.Create
 
         public async Task<Result<PositionDTO>> Handle(CreatePositionQuery request, CancellationToken cancellationToken)
         {
-            var newPosition = await _repository.PositionRepository.CreateAsync(new Positions()
-            {
-                Position = request.position.Position
-            });
+            Positions newPosition;
 
             try
             {
-                _repository.SaveChanges();
+                newPosition = await _repository.PositionRepository.CreateAsync(new Positions()
+                {
+                    Position = request.position.Position
+                });
+
+                if (_repository.SaveChanges() == 0)
+                {
+                    const string errorMsg = "Failed to create a position";
+                    _logger.LogError(request, errorMsg);
+                    return Result.Fail(new Error(errorMsg));
+                }
             }
             catch (Exception ex)
             {

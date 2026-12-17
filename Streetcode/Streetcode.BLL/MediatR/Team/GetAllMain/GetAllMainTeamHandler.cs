@@ -27,7 +27,7 @@ namespace Streetcode.BLL.MediatR.Team.GetAll
                 .TeamRepository
                 .GetAllAsync(
                     predicate: x => x.IsMain,
-                    include: x => x.Include(x => x.Positions).Include(x => x.TeamMemberLinks));
+                    include: x => x.AsSplitQuery().Include(x => x.Positions).Include(x => x.TeamMemberLinks));
 
             if (team is null)
             {

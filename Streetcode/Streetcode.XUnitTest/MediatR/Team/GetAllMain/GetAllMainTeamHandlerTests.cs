@@ -22,6 +22,7 @@ public class GetAllMainTeamHandlerTests
     private readonly GetAllMainTeamHandler _handler;
 
     private Expression<Func<TeamMember, bool>>? _capturedPredicate;
+    private Func<IQueryable<TeamMember>, IIncludableQueryable<TeamMember, object>>? _capturedInclude;
 
     public GetAllMainTeamHandlerTests()
     {
@@ -108,7 +109,9 @@ public class GetAllMainTeamHandlerTests
 
         // Assert
         _capturedPredicate.Should().NotBeNull();
-        var selected = new[] { mainMember, otherMember }.AsQueryable().Where(_capturedPredicate!).ToList();
+        _capturedInclude.Should().NotBeNull();
+        var members = new[] { mainMember, otherMember }.AsQueryable();
+        var selected = _capturedInclude!(members).Where(_capturedPredicate!).ToList();
         selected.Should().Equal(mainMember);
     }
 
@@ -122,7 +125,10 @@ public class GetAllMainTeamHandlerTests
             .Callback((
                 Expression<Func<TeamMember, bool>>? predicate,
                 Func<IQueryable<TeamMember>, IIncludableQueryable<TeamMember, object>>? include) =>
-                _capturedPredicate = predicate)
+            {
+                _capturedPredicate = predicate;
+                _capturedInclude = include;
+            })
             .ReturnsAsync(team!);
     }
 

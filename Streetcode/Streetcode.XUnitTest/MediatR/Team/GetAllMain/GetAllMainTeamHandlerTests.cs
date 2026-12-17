@@ -21,7 +21,7 @@ public class GetAllMainTeamHandlerTests
     private readonly Mock<ILoggerService> _loggerMock = new();
     private readonly GetAllMainTeamHandler _handler;
 
-    private Func<IQueryable<TeamMember>, IIncludableQueryable<TeamMember, object>>? _capturedInclude;
+    private Expression<Func<TeamMember, bool>>? _capturedPredicate;
 
     public GetAllMainTeamHandlerTests()
     {
@@ -107,9 +107,8 @@ public class GetAllMainTeamHandlerTests
         await _handler.Handle(new GetAllMainTeamQuery(), CancellationToken.None);
 
         // Assert
-        // The handler filters by IsMain inside the include delegate, so the delegate is executed.
-        _capturedInclude.Should().NotBeNull();
-        var selected = _capturedInclude!(new[] { mainMember, otherMember }.AsQueryable()).ToList();
+        _capturedPredicate.Should().NotBeNull();
+        var selected = new[] { mainMember, otherMember }.AsQueryable().Where(_capturedPredicate!).ToList();
         selected.Should().Equal(mainMember);
     }
 
@@ -123,7 +122,7 @@ public class GetAllMainTeamHandlerTests
             .Callback((
                 Expression<Func<TeamMember, bool>>? predicate,
                 Func<IQueryable<TeamMember>, IIncludableQueryable<TeamMember, object>>? include) =>
-                _capturedInclude = include)
+                _capturedPredicate = predicate)
             .ReturnsAsync(team!);
     }
 

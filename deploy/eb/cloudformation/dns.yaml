@@ -1,0 +1,39 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Streetcode staging (#36), step 1 of 2: the Route 53 zone of the site domain.
+  Add the four NameServers of this stack as NS records of DomainName in the
+  parent zone, then create the staging stack (staging.yaml): its ACM
+  certificate is validated through this zone and waits for the delegation.
+
+Parameters:
+  DomainName:
+    Type: String
+    Description: Zone delegated to Route 53, e.g. staging.example.org (a subdomain of a domain whose DNS is elsewhere)
+    AllowedPattern: "^([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+[a-z]{2,}$"
+    ConstraintDescription: a lower-case domain name
+
+Resources:
+  Zone:
+    Type: AWS::Route53::HostedZone
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_259
+            comment: DNSSEC needs a DS record in the parent zone and a KMS key; decided separately for staging.
+    Properties:
+      Name: !Ref DomainName
+      HostedZoneConfig:
+        Comment: Streetcode staging (#36), delegated from the parent zone
+      HostedZoneTags:
+        - Key: Project
+          Value: streetcode
+        - Key: ManagedBy
+          Value: cloudformation
+
+Outputs:
+  HostedZoneId:
+    Description: HostedZoneId parameter of the staging stack
+    Value: !Ref Zone
+  NameServers:
+    Description: Add these as NS records of DomainName in the parent zone
+    Value: !Join [",", !GetAtt Zone.NameServers]

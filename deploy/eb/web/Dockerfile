@@ -21,14 +21,16 @@ ARG CLIENT_API_FILE=src/app/api/agent.api.ts
 RUN grep -q "azurewebsites\.net/api'" "${CLIENT_API_FILE}" \
  && sed -i "s#'https://[^']*azurewebsites\.net/api'#'/api'#" "${CLIENT_API_FILE}" \
  && ! grep -q azurewebsites "${CLIENT_API_FILE}"
-# npm install, not npm ci: the client repo git-ignores package-lock.json.
-# Without a lock file every build resolves the newest versions, and a build
-# from 18.12.2026 mounted nothing (empty #root, no error). --before resolves
-# the versions as they were on the date of the last client build that
-# rendered; move it forward only after checking the page renders.
+# The client repo git-ignores package-lock.json, so without one every build
+# resolved the newest versions, and a build from 18.12.2026 mounted nothing
+# (empty #root, no error). client-package-lock.json pins the versions of the
+# last build that rendered (npm install --package-lock-only
+# --before=2026-12-15T00:00:00Z on the client's package.json). npm ci fails
+# if package.json no longer matches it: regenerate the lock file then, and
+# check that the page renders. Drop it once the client commits its own.
 # --ignore-scripts: no dependency needs an install script (sass is pure JS)
-ARG NPM_BEFORE=2026-12-15T00:00:00Z
-RUN npm install --before="${NPM_BEFORE}" --ignore-scripts --no-audit --no-fund && npm run build
+COPY client-package-lock.json package-lock.json
+RUN npm ci --ignore-scripts --no-audit --no-fund && npm run build
 
 # ---- serve: unprivileged nginx (uid 101), no shell needed at runtime
 FROM ${NGINX_IMAGE}

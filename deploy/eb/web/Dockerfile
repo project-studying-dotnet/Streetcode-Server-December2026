@@ -13,9 +13,22 @@ ARG CLIENT_REF=main
 WORKDIR /src
 RUN git clone --depth 1 --branch "${CLIENT_REF}" "${CLIENT_REPO}" . \
  && git rev-parse HEAD > /tmp/client-commit
+# TEMPORARY, remove with Streetcode-Client-December2026#2: the client
+# hard-codes an Azure backend for production builds. Point it at /api on the
+# same host (nginx proxies it to the API). Fails if the line is not there, so
+# the patch cannot outlive the fix unnoticed.
+ARG CLIENT_API_FILE=src/app/api/agent.api.ts
+RUN grep -q "azurewebsites\.net/api'" "${CLIENT_API_FILE}" \
+ && sed -i "s#'https://[^']*azurewebsites\.net/api'#'/api'#" "${CLIENT_API_FILE}" \
+ && ! grep -q azurewebsites "${CLIENT_API_FILE}"
 # npm install, not npm ci: the client repo git-ignores package-lock.json.
+# Without a lock file every build resolves the newest versions, and a build
+# from 18.12.2026 mounted nothing (empty #root, no error). --before resolves
+# the versions as they were on the date of the last client build that
+# rendered; move it forward only after checking the page renders.
 # --ignore-scripts: no dependency needs an install script (sass is pure JS)
-RUN npm install --ignore-scripts --no-audit --no-fund && npm run build
+ARG NPM_BEFORE=2026-12-15T00:00:00Z
+RUN npm install --before="${NPM_BEFORE}" --ignore-scripts --no-audit --no-fund && npm run build
 
 # ---- serve: unprivileged nginx (uid 101), no shell needed at runtime
 FROM ${NGINX_IMAGE}

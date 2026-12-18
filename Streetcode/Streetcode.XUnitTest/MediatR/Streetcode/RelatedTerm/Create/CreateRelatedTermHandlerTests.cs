@@ -65,7 +65,7 @@ public class CreateRelatedTermHandlerTests
 
         // Assert
         result.IsSuccess.Should().BeTrue();
-        result.Value.Should().BeEquivalentTo(expectedDto);
+        result.Value.Should().BeSameAs(expectedDto);
         _relatedTermRepositoryMock.Verify(repo => repo.Create(entity), Times.Once);
         _repositoryWrapperMock.Verify(repo => repo.SaveChangesAsync(), Times.Once);
     }

@@ -25,10 +25,10 @@ pipeline {
     WEB_IMAGE = "streetcode-web:ci-${env.BUILD_NUMBER}"
     // Client branch baked into the web image
     CLIENT_REF = 'main'
-    // 'true' pushes to ECR and deploys to EB with the VM's instance role.
-    // Switch on once the staging stack exists and its Jenkins profile is on
-    // the VM (deploy/eb/README.md).
-    EB_DEPLOY = 'false'
+    // 'true' pushes to ECR and deploys to EB with the VM's instance role
+    // (streetcode-jenkins). 'false' stops at the images, e.g. while the
+    // staging stack is down (deploy/eb/README.md).
+    EB_DEPLOY = 'true'
   }
 
   stages {

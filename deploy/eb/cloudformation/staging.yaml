@@ -234,14 +234,13 @@ Resources:
 
   VersionsBucket:
     Type: AWS::S3::Bucket
-    Metadata:
-      checkov:
-        skip:
-          - id: CKV_AWS_21
-            comment: Every bundle has a unique key (build number + commit) and is rebuilt by Jenkins; versions add nothing.
     Properties:
       # jenkins-deploy.sh builds the same name
       BucketName: !Sub ${NamePrefix}-eb-versions-${AWS::AccountId}
+      # Guards a bundle EB still deploys from against an overwrite or a
+      # delete; old versions go after a day
+      VersioningConfiguration:
+        Status: Enabled
       BucketEncryption:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
@@ -262,6 +261,8 @@ Resources:
           - Id: expire-old-bundles
             Status: Enabled
             ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
             AbortIncompleteMultipartUpload:
               DaysAfterInitiation: 1
 
@@ -541,7 +542,9 @@ Resources:
                 Action:
                   - elasticbeanstalk:DescribeEvents
                   - elasticbeanstalk:DescribeEnvironmentHealth
-                Resource: "*"
+                Resource:
+                  - !Sub arn:${AWS::Partition}:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:application/${NamePrefix}
+                  - !Sub arn:${AWS::Partition}:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:environment/${NamePrefix}/${NamePrefix}-staging
               - Sid: DescribeEfsForTheMountHelper
                 Effect: Allow
                 Action: elasticfilesystem:DescribeMountTargets
@@ -700,7 +703,8 @@ Resources:
                   - autoscaling:SetDesiredCapacity
                   - autoscaling:TerminateInstanceInAutoScalingGroup
                   - autoscaling:UpdateAutoScalingGroup
-                Resource: "*"
+                # EB names the group awseb-<env id>-stack-...; the tag pins this environment
+                Resource: !Sub arn:${AWS::Partition}:autoscaling:${AWS::Region}:${AWS::AccountId}:autoScalingGroup:*:autoScalingGroupName/awseb-*
                 Condition:
                   StringEquals:
                     autoscaling:ResourceTag/elasticbeanstalk:environment-name: !Sub ${NamePrefix}-staging
@@ -709,7 +713,8 @@ Resources:
                 Action:
                   - elasticloadbalancing:DeregisterTargets
                   - elasticloadbalancing:RegisterTargets
-                Resource: "*"
+                # EB names the target group awseb-AWSEB-...; the tag pins this environment
+                Resource: !Sub arn:${AWS::Partition}:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/awseb-*/*
                 Condition:
                   StringEquals:
                     aws:ResourceTag/elasticbeanstalk:environment-name: !Sub ${NamePrefix}-staging

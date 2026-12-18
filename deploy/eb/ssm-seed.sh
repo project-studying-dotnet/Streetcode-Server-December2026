@@ -32,9 +32,10 @@ printf '%s' "$oauth" > "$tmp/oauth"; unset oauth
 openssl rand -hex 16 | tr -d '\n' > "$tmp/cookie"
 
 put() {
+  local name=$1 file=$2
   aws ssm put-parameter --type SecureString --overwrite \
-    --name "$PREFIX/$1" --value "file://$2" >/dev/null
-  echo "ok  $PREFIX/$1"
+    --name "$PREFIX/$name" --value "file://$file" >/dev/null
+  echo "ok  $PREFIX/$name"
 }
 put db_connection_string       "$tmp/db"
 put blob_store_key             "$tmp/blob"

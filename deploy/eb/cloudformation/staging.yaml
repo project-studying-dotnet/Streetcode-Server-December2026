@@ -1,0 +1,912 @@
+AWSTemplateFormatVersion: "2010-09-09"
+# Fn::ForEach: one EFS mount target per subnet of the parameter list
+Transform: AWS::LanguageExtensions
+Description: >-
+  Streetcode staging (#36), step 2 of 2: Elastic Beanstalk (Docker, AL2023)
+  behind an Application Load Balancer with an ACM certificate, images in ECR,
+  uploads on EFS, secrets from SSM Parameter Store, and the Jenkins role that
+  deploys to it. MS SQL stays on the API VM (deploy/terraform + Ansible).
+
+#   internet -> Route 53 (dns.yaml) -> ALB, TLS, every AZ of the VPC
+#            -> EB instances, MinInstances..MaxInstances
+#                 web (nginx: client, /api, /swagger, /healthz)
+#                   -> oauth2-proxy (GitHub team sign-in)
+#                   -> api (Streetcode API image from ECR)
+#            -> API VM: MS SQL on 1433 through the eb_sql_proxy Ansible role
+
+Parameters:
+  NamePrefix:
+    Type: String
+    Default: streetcode
+    AllowedPattern: "^[a-z][a-z0-9-]{1,20}$"
+    Description: Every resource name starts with it; jenkins-deploy.sh uses the same (NAME_PREFIX)
+  SsmPrefix:
+    Type: String
+    Default: /streetcode/staging
+    AllowedPattern: "^/[A-Za-z0-9_./-]+[^/]$"
+    Description: SSM path of the secrets that deploy/eb/ssm-seed.sh creates before this stack
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+  SubnetIds:
+    Type: List<AWS::EC2::Subnet::Id>
+    Description: Subnets in at least two AZs (the default subnets); ALB, instances and EFS mount targets go there
+  AppSecurityGroupId:
+    Type: AWS::EC2::SecurityGroup::Id
+    Description: Security group of the API VM (streetcode-app); MS SQL is opened in it for the EB instances
+  LiveSqlAccess:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Add the 1433 rule from the EB instances to AppSecurityGroupId
+  AdminCidr:
+    Type: String
+    AllowedPattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"
+    Description: Your public IP as /32, the default source allowed on the load balancer
+  HttpCidr:
+    Type: String
+    Default: ""
+    Description: Who may open the site (oauth2-proxy still asks for a GitHub sign-in); empty means AdminCidr
+  DomainName:
+    Type: String
+    Description: The zone of dns.yaml
+  HostedZoneId:
+    Type: AWS::Route53::HostedZone::Id
+    Description: HostedZoneId output of dns.yaml
+  SiteSubdomain:
+    Type: String
+    Default: ""
+    Description: Empty puts the site at the zone apex, "www" at www.<DomainName>
+  SolutionStackName:
+    Type: String
+    Default: 64bit Amazon Linux 2023 v4.15.1 running Docker
+    Description: EB platform; managed updates keep it patched within the minor version
+  InstanceType:
+    Type: String
+    Default: t3.small
+  MinInstances:
+    Type: Number
+    Default: 2
+    MinValue: 1
+    Description: 2 keeps the site up while one instance is replaced or deployed
+  MaxInstances:
+    Type: Number
+    Default: 4
+    MinValue: 1
+  ScaleUpCpu:
+    Type: Number
+    Default: 60
+    Description: Average CPU percent over 5 minutes that adds an instance (below 20 one is removed)
+  Running:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: "false scales the group to 0 by hand"
+  ScheduleEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Sleep with the API VM (its schedule runs 09:00-02:00 Kyiv)
+  StopCronUtc:
+    Type: String
+    Default: "0 0 * * *"
+    Description: "UTC, EB has no time zone: 00:00 UTC = 02:00 Kyiv in winter, 03:00 in summer"
+  StartCronUtc:
+    Type: String
+    Default: "0 7 * * *"
+    Description: "07:00 UTC = 09:00 Kyiv in winter, 10:00 in summer"
+  AspnetcoreEnvironment:
+    Type: String
+    Default: Local
+  OAuthClientId:
+    Type: String
+    Description: Client ID of the GitHub OAuth App (public); its secret is in SSM
+  OAuthGithubOrg:
+    Type: String
+    Default: project-studying-dotnet
+  OAuthGithubTeam:
+    Type: String
+    Default: net-team-december2026
+  OAuthGithubUsers:
+    Type: String
+    Default: ""
+    Description: Comma-separated fallback logins while the org has not approved the OAuth App
+
+Conditions:
+  HasHttpCidr: !Not [!Equals [!Ref HttpCidr, ""]]
+  OpenLiveSql: !Equals [!Ref LiveSqlAccess, "true"]
+  IsRunning: !Equals [!Ref Running, "true"]
+  ScheduleOn: !Equals [!Ref ScheduleEnabled, "true"]
+  AtApex: !Equals [!Ref SiteSubdomain, ""]
+
+Mappings:
+  # Route 53 alias target zone of an Application Load Balancer, per region
+  AlbHostedZone:
+    eu-north-1:
+      Id: Z23TAZ6LKFMNIO
+
+Resources:
+  # ------------------------------------------------------------- images ---
+  ApiRepository:
+    Type: AWS::ECR::Repository
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_136
+            comment: AES256 at rest is enough for staging images; a customer managed key costs $1 a month.
+    Properties:
+      RepositoryName: !Sub ${NamePrefix}-api
+      # A tag always means the same image: Jenkins tags by build number + commit
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Keep the last 15 images",
+          "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":15},
+          "action":{"type":"expire"}}]}
+
+  WebRepository:
+    Type: AWS::ECR::Repository
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_136
+            comment: AES256 at rest is enough for staging images; a customer managed key costs $1 a month.
+    Properties:
+      RepositoryName: !Sub ${NamePrefix}-web
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules":[{"rulePriority":1,"description":"Keep the last 15 images",
+          "selection":{"tagStatus":"any","countType":"imageCountMoreThan","countNumber":15},
+          "action":{"type":"expire"}}]}
+
+  # ------------------------------------------------- application bundles ---
+  # Access logs of the bundle bucket: who uploaded or read a deploy bundle
+  LogBucket:
+    Type: AWS::S3::Bucket
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_18
+            comment: This is the access log target itself; logging it into another bucket would never end.
+    Properties:
+      BucketName: !Sub ${NamePrefix}-eb-logs-${AWS::AccountId}
+      VersioningConfiguration:
+        Status: Enabled
+      # S3 server access logging delivers to SSE-S3 buckets only
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-access-logs
+            Status: Enabled
+            ExpirationInDays: 90
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 7
+
+  LogBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref LogBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # ACLs are off (BucketOwnerEnforced): log delivery writes by policy,
+          # only from the bundle bucket of this account
+          - Sid: S3ServerAccessLogs
+            Effect: Allow
+            Principal:
+              Service: logging.s3.amazonaws.com
+            Action: s3:PutObject
+            Resource: !Sub "${LogBucket.Arn}/versions/*"
+            Condition:
+              ArnLike:
+                aws:SourceArn: !Sub arn:${AWS::Partition}:s3:::${NamePrefix}-eb-versions-${AWS::AccountId}
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+          - Sid: DenyPlainHttp
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt LogBucket.Arn
+              - !Sub "${LogBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  VersionsBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      # jenkins-deploy.sh builds the same name
+      BucketName: !Sub ${NamePrefix}-eb-versions-${AWS::AccountId}
+      # Guards a bundle EB still deploys from against an overwrite or a
+      # delete; old versions go after a day
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LoggingConfiguration:
+        DestinationBucketName: !Ref LogBucket
+        LogFilePrefix: versions/
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-old-bundles
+            Status: Enabled
+            ExpirationInDays: 30
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 1
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  VersionsBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref VersionsBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyPlainHttp
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt VersionsBucket.Arn
+              - !Sub "${VersionsBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # ------------------------------------------------------------ network ---
+  # The groups keep no default "all outbound" rule (the 127.0.0.1 entry
+  # replaces it); every outbound rule below has a purpose.
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub ${NamePrefix}-alb
+      GroupDescription: Streetcode ALB, HTTPS for the team, HTTP only to redirect
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - Description: HTTPS to the site; oauth2-proxy still asks for a GitHub sign-in
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: !If [HasHttpCidr, !Ref HttpCidr, !Ref AdminCidr]
+        # Port 80 only answers with a redirect to HTTPS (nginx, X-Forwarded-Proto)
+        - Description: HTTP, redirect to HTTPS
+          IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: !If [HasHttpCidr, !Ref HttpCidr, !Ref AdminCidr]
+      SecurityGroupEgress:
+        - Description: No default outbound rule
+          IpProtocol: "-1"
+          CidrIp: 127.0.0.1/32
+
+  EbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub ${NamePrefix}-eb
+      GroupDescription: Streetcode EB instances, HTTP from the ALB only
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        # HTTPS to AWS APIs, GitHub and registries: no fixed address list
+        - Description: HTTPS out to ECR, S3, SSM, EB, GitHub sign-in, registries
+          IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+        - Description: MS SQL on the API VM
+          IpProtocol: tcp
+          FromPort: 1433
+          ToPort: 1433
+          DestinationSecurityGroupId: !Ref AppSecurityGroupId
+
+  EfsSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: !Sub ${NamePrefix}-efs
+      GroupDescription: Streetcode EFS, NFS from the EB instances only
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - Description: No default outbound rule
+          IpProtocol: "-1"
+          CidrIp: 127.0.0.1/32
+
+  # Rules between groups are separate resources: inline they would make the
+  # groups depend on each other in a cycle
+  AlbToEb:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref AlbSecurityGroup
+      Description: To the EB instances, nginx and health checks
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      DestinationSecurityGroupId: !Ref EbSecurityGroup
+
+  EbFromAlb:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EbSecurityGroup
+      Description: HTTP from the load balancer
+      IpProtocol: tcp
+      FromPort: 80
+      ToPort: 80
+      SourceSecurityGroupId: !Ref AlbSecurityGroup
+
+  EbToEfs:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref EbSecurityGroup
+      Description: NFS to the stack EFS
+      IpProtocol: tcp
+      FromPort: 2049
+      ToPort: 2049
+      DestinationSecurityGroupId: !Ref EfsSecurityGroup
+
+  EfsFromEb:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref EfsSecurityGroup
+      Description: NFS from the EB instances
+      IpProtocol: tcp
+      FromPort: 2049
+      ToPort: 2049
+      SourceSecurityGroupId: !Ref EbSecurityGroup
+
+  # The one change to a resource outside this stack: a rule on the API VM's
+  # group. MS SQL itself listens on the VM's private address through socat
+  # (Ansible role eb_sql_proxy).
+  AppMssqlFromEb:
+    Type: AWS::EC2::SecurityGroupIngress
+    Condition: OpenLiveSql
+    Properties:
+      GroupId: !Ref AppSecurityGroupId
+      Description: !Sub MS SQL from the ${NamePrefix} EB instances only
+      IpProtocol: tcp
+      FromPort: 1433
+      ToPort: 1433
+      SourceSecurityGroupId: !Ref EbSecurityGroup
+
+  # --------------------------------------------------------- uploads ---
+  # Regional EFS: the instances run in several AZs and serve the same files
+  FileSystem:
+    Type: AWS::EFS::FileSystem
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_184
+            comment: Encrypted with the AWS managed key; a customer managed key costs $1 a month.
+    Properties:
+      Encrypted: true
+      ThroughputMode: elastic
+      LifecyclePolicies:
+        - TransitionToIA: AFTER_30_DAYS
+      # Staging data, the course ends 22.01.2027: no AWS Backup charges
+      BackupPolicy:
+        Status: DISABLED
+      FileSystemTags:
+        - Key: Name
+          Value: !Sub ${NamePrefix}-eb
+      FileSystemPolicy:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyPlainNfs
+            Effect: Deny
+            Principal:
+              AWS: "*"
+            Action: "*"
+            Resource: "*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+          # ClientRootAccess: the prebuild hook runs as root and creates the
+          # blobs directory for uid 10001; without it EFS squashes root
+          - Sid: EbInstanceReadWrite
+            Effect: Allow
+            Principal:
+              AWS: !GetAtt EbInstanceRole.Arn
+            Action:
+              - elasticfilesystem:ClientMount
+              - elasticfilesystem:ClientWrite
+              - elasticfilesystem:ClientRootAccess
+            Resource: "*"
+
+  # One mount target per subnet the instances may land in
+  Fn::ForEach::MountTargets:
+    - Subnet
+    - !Ref SubnetIds
+    - MountTarget&{Subnet}:
+        Type: AWS::EFS::MountTarget
+        Properties:
+          FileSystemId: !Ref FileSystem
+          SubnetId: !Ref Subnet
+          SecurityGroups:
+            - !Ref EfsSecurityGroup
+
+  # ---------------------------------------------------------------- IAM ---
+  # The EB instance: EB agent basics, SSM sessions instead of SSH, pull from
+  # the two repositories, read this stack's SSM parameters, mount the EFS.
+  # AWSElasticBeanstalkWebTier is not attached: besides the EB basics it
+  # allows bedrock:InvokeModel and aws-marketplace:Subscribe on "*".
+  EbInstanceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${NamePrefix}-eb-ec2
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: !Sub ${NamePrefix}-eb-ec2
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: EcrAuth
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: EcrPull
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource:
+                  - !GetAtt ApiRepository.Arn
+                  - !GetAtt WebRepository.Arn
+              - Sid: ReadStagingParameters
+                Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/*
+              # AmazonSSMManagedInstanceCore allows ssm:GetParameter(s) on
+              # "*": without this deny the instance could read every
+              # parameter in the account
+              - Sid: NoOtherParameters
+                Effect: Deny
+                Action:
+                  - ssm:GetParameter
+                  - ssm:GetParameters
+                  - ssm:GetParametersByPath
+                NotResource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/*
+              - Sid: DecryptWithTheSsmKey
+                Effect: Allow
+                Action: kms:Decrypt
+                Resource: "*"
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+                  ForAnyValue:StringEquals:
+                    kms:ResourceAliases: alias/aws/ssm
+              # The EB part of AWSElasticBeanstalkWebTier: bundles, logs, health
+              - Sid: EbBundles
+                Effect: Allow
+                Action:
+                  - s3:Get*
+                  - s3:List*
+                  - s3:PutObject
+                Resource:
+                  - !Sub arn:${AWS::Partition}:s3:::elasticbeanstalk-*
+                  - !Sub arn:${AWS::Partition}:s3:::elasticbeanstalk-*/*
+              - Sid: EbLogs
+                Effect: Allow
+                Action:
+                  - logs:PutLogEvents
+                  - logs:CreateLogStream
+                  - logs:DescribeLogStreams
+                  - logs:DescribeLogGroups
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/elasticbeanstalk*
+              - Sid: EbHealth
+                Effect: Allow
+                Action: elasticbeanstalk:PutInstanceStatistics
+                Resource:
+                  - !Sub arn:${AWS::Partition}:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:application/${NamePrefix}
+                  - !Sub arn:${AWS::Partition}:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:environment/${NamePrefix}/${NamePrefix}-staging
+              - Sid: EbHealthRead
+                Effect: Allow
+                Action:
+                  - elasticbeanstalk:DescribeEvents
+                  - elasticbeanstalk:DescribeEnvironmentHealth
+                Resource:
+                  - !Sub arn:${AWS::Partition}:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:application/${NamePrefix}
+                  - !Sub arn:${AWS::Partition}:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:environment/${NamePrefix}/${NamePrefix}-staging
+              - Sid: DescribeEfsForTheMountHelper
+                Effect: Allow
+                Action: elasticfilesystem:DescribeMountTargets
+                Resource: !Sub arn:${AWS::Partition}:elasticfilesystem:${AWS::Region}:${AWS::AccountId}:file-system/*
+
+  EbInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub ${NamePrefix}-eb-ec2
+      Roles:
+        - !Ref EbInstanceRole
+
+  # EB service role: enhanced health and managed platform updates
+  EbServiceRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${NamePrefix}-eb-service
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: elasticbeanstalk.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                sts:ExternalId: elasticbeanstalk
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/service-role/AWSElasticBeanstalkEnhancedHealth
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AWSElasticBeanstalkManagedUpdatesCustomerRolePolicy
+
+  # Jenkins runs on the API VM host and deploys with the VM's instance role
+  # (IMDS hop limit 1: build containers cannot use it). The profile is put
+  # on the VM by deploy/eb/jenkins-profile.sh: CloudFormation cannot attach
+  # a profile to an instance it does not manage.
+  #
+  # Every right below was found by a failed deploy in the test fork:
+  # behind the ALB a deploy runs UpdateStack on the environment's own stack
+  # with the caller's rights, reads EB templates by object version, and the
+  # first deploy to a new environment creates its log groups.
+  JenkinsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${NamePrefix}-jenkins
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      # The VM reaches SSM through Default Host Management today; once it has
+      # a profile the agent may switch to it, so the profile needs SSM too
+      ManagedPolicyArns:
+        - !Sub arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore
+      Policies:
+        - PolicyName: !Sub ${NamePrefix}-jenkins-deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: EcrAuth
+                Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: "*"
+              - Sid: EcrPush
+                Effect: Allow
+                Action:
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:CompleteLayerUpload
+                  - ecr:DescribeImageScanFindings
+                  - ecr:DescribeImages
+                  - ecr:InitiateLayerUpload
+                  - ecr:PutImage
+                  - ecr:UploadLayerPart
+                Resource:
+                  - !GetAtt ApiRepository.Arn
+                  - !GetAtt WebRepository.Arn
+              # UpdateEnvironment reads the bundle with the caller's rights
+              - Sid: UploadBundles
+                Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:GetObject
+                  - s3:GetObjectAcl
+                  - s3:GetObjectVersion
+                Resource: !Sub "${VersionsBucket.Arn}/*"
+              - Sid: Deploy
+                Effect: Allow
+                Action:
+                  - elasticbeanstalk:CreateApplicationVersion
+                  - elasticbeanstalk:DescribeApplicationVersions
+                  - elasticbeanstalk:DescribeEnvironments
+                  - elasticbeanstalk:DescribeEvents
+                  - elasticbeanstalk:UpdateEnvironment
+                Resource:
+                  - !Sub arn:${AWS::Partition}:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:application/${NamePrefix}
+                  - !Sub arn:${AWS::Partition}:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:applicationversion/${NamePrefix}/*
+                  - !Sub arn:${AWS::Partition}:elasticbeanstalk:${AWS::Region}:${AWS::AccountId}:environment/${NamePrefix}/${NamePrefix}-staging
+              - Sid: DeployReadOnly
+                Effect: Allow
+                Action:
+                  - autoscaling:Describe*
+                  - cloudformation:DescribeStack*
+                  - cloudformation:GetTemplate
+                  - cloudformation:ListStackResources
+                  - ec2:Describe*
+                  - elasticbeanstalk:DescribeEnvironmentResources
+                  - elasticbeanstalk:ListPlatformVersions
+                  - elasticloadbalancing:Describe*
+                  - logs:DescribeLogGroups
+                Resource: "*"
+              # Only the stack EB made for this environment (EB tags it with
+              # the environment name)
+              - Sid: DeployOnTheEnvironmentStack
+                Effect: Allow
+                Action:
+                  - cloudformation:CancelUpdateStack
+                  - cloudformation:UpdateStack
+                Resource: !Sub arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/awseb-e-*-stack/*
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/elasticbeanstalk:environment-name: !Sub ${NamePrefix}-staging
+              # CloudFormation fetches EB's stack template and the version
+              # from EB buckets with the caller's rights, by object version
+              - Sid: EbStackTemplates
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectAcl
+                  - s3:GetObjectVersion
+                Resource: !Sub arn:${AWS::Partition}:s3:::elasticbeanstalk-*/*
+              # EB copies the bundle into its own regional bucket
+              - Sid: EbStorageBucket
+                Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:DeleteObject
+                  - s3:GetBucketLocation
+                  - s3:GetBucketPolicy
+                  - s3:GetObject
+                  - s3:GetObjectAcl
+                  - s3:ListBucket
+                  - s3:PutObject
+                  - s3:PutObjectAcl
+                Resource:
+                  - !Sub arn:${AWS::Partition}:s3:::elasticbeanstalk-${AWS::Region}-${AWS::AccountId}
+                  - !Sub arn:${AWS::Partition}:s3:::elasticbeanstalk-${AWS::Region}-${AWS::AccountId}/*
+              # Rolling deploy behind the ALB: one instance at a time leaves
+              # the target group and comes back; only this environment's
+              - Sid: DeployOnTheEnvironmentAsg
+                Effect: Allow
+                Action:
+                  - autoscaling:ResumeProcesses
+                  - autoscaling:SuspendProcesses
+                  - autoscaling:SetDesiredCapacity
+                  - autoscaling:TerminateInstanceInAutoScalingGroup
+                  - autoscaling:UpdateAutoScalingGroup
+                # EB names the group awseb-<env id>-stack-...; the tag pins this environment
+                Resource: !Sub arn:${AWS::Partition}:autoscaling:${AWS::Region}:${AWS::AccountId}:autoScalingGroup:*:autoScalingGroupName/awseb-*
+                Condition:
+                  StringEquals:
+                    autoscaling:ResourceTag/elasticbeanstalk:environment-name: !Sub ${NamePrefix}-staging
+              - Sid: DeployOnTheEnvironmentTargets
+                Effect: Allow
+                Action:
+                  - elasticloadbalancing:DeregisterTargets
+                  - elasticloadbalancing:RegisterTargets
+                # EB names the target group awseb-AWSEB-...; the tag pins this environment
+                Resource: !Sub arn:${AWS::Partition}:elasticloadbalancing:${AWS::Region}:${AWS::AccountId}:targetgroup/awseb-*/*
+                Condition:
+                  StringEquals:
+                    aws:ResourceTag/elasticbeanstalk:environment-name: !Sub ${NamePrefix}-staging
+              # The first deploy to a new environment creates the streamed
+              # log groups with the caller's rights
+              - Sid: EbLogGroupsOfTheEnvironment
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:PutRetentionPolicy
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/elasticbeanstalk/${NamePrefix}-staging/*
+
+  JenkinsInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: !Sub ${NamePrefix}-jenkins
+      Roles:
+        - !Ref JenkinsRole
+
+  # ---------------------------------------------------------- TLS + DNS ---
+  # Validated through the zone of dns.yaml: waits until the NS delegation
+  # in the parent zone is in place
+  Certificate:
+    Type: AWS::CertificateManager::Certificate
+    Properties:
+      DomainName: !If [AtApex, !Ref DomainName, !Sub "${SiteSubdomain}.${DomainName}"]
+      ValidationMethod: DNS
+      DomainValidationOptions:
+        - DomainName: !If [AtApex, !Ref DomainName, !Sub "${SiteSubdomain}.${DomainName}"]
+          HostedZoneId: !Ref HostedZoneId
+
+  # Alias A record (works at the zone apex, a CNAME would not)
+  SiteRecord:
+    Type: AWS::Route53::RecordSet
+    Properties:
+      HostedZoneId: !Ref HostedZoneId
+      Name: !If [AtApex, !Ref DomainName, !Sub "${SiteSubdomain}.${DomainName}"]
+      Type: A
+      AliasTarget:
+        # For a load-balanced environment EndpointURL is the ALB's DNS name
+        DNSName: !GetAtt Environment.EndpointURL
+        HostedZoneId: !FindInMap [AlbHostedZone, !Ref AWS::Region, Id]
+        EvaluateTargetHealth: true
+
+  # --------------------------------------------------------- Beanstalk ---
+  Application:
+    Type: AWS::ElasticBeanstalk::Application
+    Properties:
+      ApplicationName: !Ref NamePrefix
+      Description: Streetcode staging (#36)
+      ResourceLifecycleConfig:
+        ServiceRole: !GetAtt EbServiceRole.Arn
+        VersionLifecycleConfig:
+          MaxCountRule:
+            Enabled: true
+            MaxCount: 15
+            DeleteSourceFromS3: true
+
+  # Jenkins deploys new versions (jenkins-deploy.sh); a stack update without
+  # VersionLabel leaves the running version as it is.
+  Environment:
+    Type: AWS::ElasticBeanstalk::Environment
+    Metadata:
+      checkov:
+        skip:
+          - id: CKV_AWS_340
+            comment: Managed updates are on (aws:elasticbeanstalk:managedactions below).
+          - id: CKV_AWS_312
+            comment: Enhanced health is on (aws:elasticbeanstalk:healthreporting:system below).
+    # No DependsOn on the mount targets: their logical IDs come from the
+    # subnet list. They are ready in about a minute; the environment starts
+    # with EB's sample app and mounts EFS only on the first Jenkins deploy.
+    Properties:
+      ApplicationName: !Ref Application
+      EnvironmentName: !Sub ${NamePrefix}-staging
+      SolutionStackName: !Ref SolutionStackName
+      Tier:
+        Name: WebServer
+        Type: Standard
+      OptionSettings:
+        # ---- shape and placement
+        - {Namespace: "aws:elasticbeanstalk:environment", OptionName: EnvironmentType, Value: LoadBalanced}
+        - {Namespace: "aws:elasticbeanstalk:environment", OptionName: LoadBalancerType, Value: application}
+        - {Namespace: "aws:elasticbeanstalk:environment", OptionName: ServiceRole, Value: !GetAtt EbServiceRole.Arn}
+        - {Namespace: "aws:ec2:vpc", OptionName: VPCId, Value: !Ref VpcId}
+        - {Namespace: "aws:ec2:vpc", OptionName: Subnets, Value: !Join [",", !Ref SubnetIds]}
+        - {Namespace: "aws:ec2:vpc", OptionName: ELBSubnets, Value: !Join [",", !Ref SubnetIds]}
+        - {Namespace: "aws:ec2:vpc", OptionName: ELBScheme, Value: public}
+        # Public address for outbound only (no NAT gateway, ~$35 a month);
+        # inbound comes from the ALB alone
+        - {Namespace: "aws:ec2:vpc", OptionName: AssociatePublicIpAddress, Value: "true"}
+        - {Namespace: "aws:ec2:instances", OptionName: InstanceTypes, Value: !Ref InstanceType}
+        - {Namespace: "aws:autoscaling:launchconfiguration", OptionName: IamInstanceProfile, Value: !Ref EbInstanceProfile}
+        - {Namespace: "aws:autoscaling:launchconfiguration", OptionName: SecurityGroups, Value: !Ref EbSecurityGroup}
+        - {Namespace: "aws:autoscaling:launchconfiguration", OptionName: DisableIMDSv1, Value: "true"}
+        - {Namespace: "aws:autoscaling:launchconfiguration", OptionName: RootVolumeType, Value: gp3}
+        - {Namespace: "aws:autoscaling:launchconfiguration", OptionName: RootVolumeSize, Value: "20"}
+
+        # ---- load balancer: TLS ends here; port 80 goes to nginx, which redirects
+        - {Namespace: "aws:elbv2:loadbalancer", OptionName: SecurityGroups, Value: !Ref AlbSecurityGroup}
+        - {Namespace: "aws:elbv2:loadbalancer", OptionName: ManagedSecurityGroup, Value: !Ref AlbSecurityGroup}
+        - {Namespace: "aws:elbv2:listener:443", OptionName: Protocol, Value: HTTPS}
+        - {Namespace: "aws:elbv2:listener:443", OptionName: SSLCertificateArns, Value: !Ref Certificate}
+        - {Namespace: "aws:elbv2:listener:443", OptionName: SSLPolicy, Value: ELBSecurityPolicy-TLS13-1-2-2021-06}
+        - {Namespace: "aws:elasticbeanstalk:environment:process:default", OptionName: Port, Value: "80"}
+        - {Namespace: "aws:elasticbeanstalk:environment:process:default", OptionName: Protocol, Value: HTTP}
+        - {Namespace: "aws:elasticbeanstalk:environment:process:default", OptionName: HealthCheckPath, Value: /healthz}
+        - {Namespace: "aws:elasticbeanstalk:environment:process:default", OptionName: MatcherHTTPCode, Value: "200"}
+        - {Namespace: "aws:elasticbeanstalk:environment:process:default", OptionName: DeregistrationDelay, Value: "20"}
+
+        # ---- deploys without downtime: one instance at a time leaves the
+        # target group, updates and comes back while the others serve. Not
+        # RollingWithAdditionalBatch: its extra instance did not fit the
+        # account's 8 vCPU quota in the test fork.
+        - {Namespace: "aws:elasticbeanstalk:command", OptionName: DeploymentPolicy, Value: Rolling}
+        - {Namespace: "aws:elasticbeanstalk:command", OptionName: BatchSizeType, Value: Fixed}
+        - {Namespace: "aws:elasticbeanstalk:command", OptionName: BatchSize, Value: "1"}
+        # Rolling updates of the launch template need instances to roll
+        # through: EB rejects them while the group maximum is 0
+        - {Namespace: "aws:autoscaling:updatepolicy:rollingupdate", OptionName: RollingUpdateEnabled, Value: !If [IsRunning, "true", "false"]}
+        - !If [IsRunning, {Namespace: "aws:autoscaling:updatepolicy:rollingupdate", OptionName: RollingUpdateType, Value: Health}, !Ref AWS::NoValue]
+        - !If [IsRunning, {Namespace: "aws:autoscaling:updatepolicy:rollingupdate", OptionName: MaxBatchSize, Value: "1"}, !Ref AWS::NoValue]
+
+        # ---- size: Running = false scales the group to 0 by hand
+        - {Namespace: "aws:autoscaling:asg", OptionName: MinSize, Value: !If [IsRunning, !Ref MinInstances, "0"]}
+        - {Namespace: "aws:autoscaling:asg", OptionName: MaxSize, Value: !If [IsRunning, !Ref MaxInstances, "0"]}
+        - {Namespace: "aws:autoscaling:trigger", OptionName: MeasureName, Value: CPUUtilization}
+        - {Namespace: "aws:autoscaling:trigger", OptionName: Statistic, Value: Average}
+        - {Namespace: "aws:autoscaling:trigger", OptionName: Unit, Value: Percent}
+        - {Namespace: "aws:autoscaling:trigger", OptionName: Period, Value: "5"}
+        - {Namespace: "aws:autoscaling:trigger", OptionName: BreachDuration, Value: "5"}
+        - {Namespace: "aws:autoscaling:trigger", OptionName: UpperThreshold, Value: !Ref ScaleUpCpu}
+        - {Namespace: "aws:autoscaling:trigger", OptionName: LowerThreshold, Value: "20"}
+
+        # ---- night schedule in UTC, together with the API VM. Always
+        # declared and switched off with Suspend: a removed named setting
+        # would stay in EB.
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: NightStop, OptionName: MinSize, Value: "0"}
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: NightStop, OptionName: MaxSize, Value: "0"}
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: NightStop, OptionName: DesiredCapacity, Value: "0"}
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: NightStop, OptionName: Recurrence, Value: !Ref StopCronUtc}
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: NightStop, OptionName: Suspend, Value: !If [ScheduleOn, "false", "true"]}
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: MorningStart, OptionName: MinSize, Value: !Ref MinInstances}
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: MorningStart, OptionName: MaxSize, Value: !Ref MaxInstances}
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: MorningStart, OptionName: DesiredCapacity, Value: !Ref MinInstances}
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: MorningStart, OptionName: Recurrence, Value: !Ref StartCronUtc}
+        - {Namespace: "aws:autoscaling:scheduledaction", ResourceName: MorningStart, OptionName: Suspend, Value: !If [ScheduleOn, "false", "true"]}
+
+        # ---- health, logs, patching
+        - {Namespace: "aws:elasticbeanstalk:healthreporting:system", OptionName: SystemType, Value: enhanced}
+        - {Namespace: "aws:elasticbeanstalk:cloudwatch:logs", OptionName: StreamLogs, Value: "true"}
+        - {Namespace: "aws:elasticbeanstalk:cloudwatch:logs", OptionName: RetentionInDays, Value: "7"}
+        - {Namespace: "aws:elasticbeanstalk:cloudwatch:logs", OptionName: DeleteOnTerminate, Value: "true"}
+        - {Namespace: "aws:elasticbeanstalk:managedactions", OptionName: ManagedActionsEnabled, Value: "true"}
+        - {Namespace: "aws:elasticbeanstalk:managedactions", OptionName: PreferredStartTime, Value: "Sun:07:30"}
+        - {Namespace: "aws:elasticbeanstalk:managedactions:platformupdate", OptionName: UpdateLevel, Value: minor}
+
+        # ---- plain settings. The predeploy hook splits EB's .env by prefix:
+        # STREETCODE_*/ASPNETCORE_* go to the API, OAUTH2_PROXY_* to
+        # oauth2-proxy, the rest stays with the hooks on the host.
+        - {Namespace: "aws:elasticbeanstalk:application:environment", OptionName: AWS_REGION, Value: !Ref AWS::Region}
+        - {Namespace: "aws:elasticbeanstalk:application:environment", OptionName: ECR_REGISTRY, Value: !Sub "${AWS::AccountId}.dkr.ecr.${AWS::Region}.amazonaws.com"}
+        - {Namespace: "aws:elasticbeanstalk:application:environment", OptionName: EFS_ID, Value: !Ref FileSystem}
+        - {Namespace: "aws:elasticbeanstalk:application:environment", OptionName: ASPNETCORE_ENVIRONMENT, Value: !Ref AspnetcoreEnvironment}
+        - {Namespace: "aws:elasticbeanstalk:application:environment", OptionName: OAUTH2_PROXY_CLIENT_ID, Value: !Ref OAuthClientId}
+        - {Namespace: "aws:elasticbeanstalk:application:environment", OptionName: OAUTH2_PROXY_REDIRECT_URL, Value: !If [AtApex, !Sub "https://${DomainName}/oauth2/callback", !Sub "https://${SiteSubdomain}.${DomainName}/oauth2/callback"]}
+        - {Namespace: "aws:elasticbeanstalk:application:environment", OptionName: OAUTH2_PROXY_GITHUB_ORG, Value: !Ref OAuthGithubOrg}
+        - {Namespace: "aws:elasticbeanstalk:application:environment", OptionName: OAUTH2_PROXY_GITHUB_TEAM, Value: !Ref OAuthGithubTeam}
+        - {Namespace: "aws:elasticbeanstalk:application:environment", OptionName: OAUTH2_PROXY_GITHUB_USERS, Value: !Ref OAuthGithubUsers}
+
+        # ---- secrets: EB reads them from SSM when an instance boots and
+        # passes them to the containers. Values never touch the template or
+        # git; deploy/eb/ssm-seed.sh creates them before this stack.
+        - {Namespace: "aws:elasticbeanstalk:application:environmentsecrets", OptionName: STREETCODE_ConnectionStrings__DefaultConnection, Value: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/db_connection_string"}
+        - {Namespace: "aws:elasticbeanstalk:application:environmentsecrets", OptionName: STREETCODE_Blob__BlobStoreKey, Value: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/blob_store_key"}
+        - {Namespace: "aws:elasticbeanstalk:application:environmentsecrets", OptionName: OAUTH2_PROXY_CLIENT_SECRET, Value: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/oauth2_proxy_client_secret"}
+        - {Namespace: "aws:elasticbeanstalk:application:environmentsecrets", OptionName: OAUTH2_PROXY_COOKIE_SECRET, Value: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/oauth2_proxy_cookie_secret"}
+
+Outputs:
+  SiteUrl:
+    Description: Register <this>/oauth2/callback in the GitHub OAuth App
+    Value: !If [AtApex, !Sub "https://${DomainName}", !Sub "https://${SiteSubdomain}.${DomainName}"]
+  LoadBalancerDns:
+    Value: !GetAtt Environment.EndpointURL
+  ApiRepositoryUri:
+    Value: !GetAtt ApiRepository.RepositoryUri
+  WebRepositoryUri:
+    Value: !GetAtt WebRepository.RepositoryUri
+  VersionsBucketName:
+    Value: !Ref VersionsBucket
+  JenkinsInstanceProfile:
+    Description: Put on the API VM with deploy/eb/jenkins-profile.sh
+    Value: !Ref JenkinsInstanceProfile
+  EnvironmentName:
+    Value: !Ref Environment

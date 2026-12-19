@@ -40,17 +40,6 @@ resource "aws_security_group" "app" {
 # No inbound SSH: admin access goes through SSM Session Manager
 # (Default Host Management Configuration), see ~/.ssh/config ProxyCommand.
 
-# The API VM does not face the internet on port 80. Only the edge VM
-# reaches it, by security group reference rather than by address.
-resource "aws_vpc_security_group_ingress_rule" "http" {
-  security_group_id            = aws_security_group.app.id
-  description                  = "HTTP to the API from the edge VM only"
-  referenced_security_group_id = aws_security_group.edge.id
-  ip_protocol                  = "tcp"
-  from_port                    = 80
-  to_port                      = 80
-}
-
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.app.id
   description       = "Outbound: packages, container images, git"
@@ -65,9 +54,9 @@ resource "aws_instance" "app" {
   vpc_security_group_ids = [aws_security_group.app.id]
   # Sonar "public network access": accepted for staging. The address serves
   # outbound traffic only (packages, container images, git): the default VPC
-  # has no NAT. Inbound stays closed by aws_security_group.app (port 80 from
-  # the edge VM only, no SSH). The ALB stage moves this VM to a private
-  # subnet (#36).
+  # has no NAT. Inbound stays closed by aws_security_group.app (no port
+  # open to the internet, no SSH; Elastic Beanstalk reaches MS SQL through
+  # its own rule in deploy/eb/cloudformation/staging.yaml).
   associate_public_ip_address = true
 
   # IMDSv2 only; hop limit 1 keeps containers away from instance credentials
@@ -86,83 +75,5 @@ resource "aws_instance" "app" {
 
   tags = {
     Name = "streetcode-dev"
-  }
-}
-
-# A stable public address: without it the IP changes on every stop/start.
-# AWS bills an Elastic IP the same $0.005/h as an auto-assigned one, but also
-# while the VM is stopped (about $3.65 a month in total). It belongs to the
-# edge VM that fronts the site, so it is named after the site, not the VM.
-resource "aws_eip" "site" {
-  domain = "vpc"
-
-  tags = {
-    Name = "streetcode-site"
-  }
-}
-
-resource "aws_eip_association" "site" {
-  allocation_id = aws_eip.site.id
-  instance_id   = aws_instance.edge.id
-}
-
-# The edge VM is the only public entry point. Host nginx (no Docker)
-# serves the built client and proxies /api and /swagger to the API VM.
-# t3.small: about $0.02/h, a fifth of the API VM.
-resource "aws_security_group" "edge" {
-  name        = "streetcode-edge"
-  description = "Streetcode edge: the site on port 80 from allowed IPs only"
-  vpc_id      = data.aws_vpc.default.id
-}
-
-resource "aws_vpc_security_group_ingress_rule" "edge_http" {
-  security_group_id = aws_security_group.edge.id
-  description       = "HTTP to the site"
-  cidr_ipv4         = coalesce(var.http_cidr, var.admin_cidr)
-  ip_protocol       = "tcp"
-  from_port         = 80
-  to_port           = 80
-}
-
-resource "aws_vpc_security_group_egress_rule" "edge_all" {
-  security_group_id = aws_security_group.edge.id
-  description       = "Outbound: packages and the API VM"
-  cidr_ipv4         = "0.0.0.0/0"
-  ip_protocol       = "-1"
-}
-
-resource "aws_instance" "edge" {
-  ami           = data.aws_ami.oracle_linux_9.id
-  instance_type = var.edge_instance_type
-  key_name      = aws_key_pair.admin.key_name
-  # Same subnet, so same AZ as the API VM: traffic between AZs is billed
-  subnet_id              = aws_instance.app.subnet_id
-  vpc_security_group_ids = [aws_security_group.edge.id]
-  # No auto-assigned public IP: the Elastic IP is the only public address,
-  # so the VM is never reachable on a throwaway one
-  associate_public_ip_address = false
-
-  lifecycle {
-    # The AWS provider reads this flag back as true once the Elastic IP is
-    # attached, and every plan would replace the VM. AWS shows no
-    # auto-assigned address on it (checked: the only public IP is the EIP).
-    ignore_changes = [associate_public_ip_address]
-  }
-
-  metadata_options {
-    http_endpoint               = "enabled"
-    http_tokens                 = "required"
-    http_put_response_hop_limit = 1
-  }
-
-  root_block_device {
-    volume_type           = "gp3"
-    volume_size           = var.root_volume_gb
-    encrypted             = true
-    delete_on_termination = true
-  }
-
-  tags = {
-    Name = "streetcode-edge"
   }
 }

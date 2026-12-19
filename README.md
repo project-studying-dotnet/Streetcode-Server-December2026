@@ -68,18 +68,35 @@ dotnet tool install Nuke.GlobalTool --global --version <VERSION_NUMBER>
 
 ### Environment
 
-Use the following environment settings from the original setup.
+`appsettings*.json` hold no secrets. Set them as environment variables with
+the `STREETCODE_` prefix; `__` (two underscores) separates nested keys.
 
-```properties
-spring.datasource.url=${DATASOURCE_URL}
-spring.datasource.username=${DATASOURCE_USER}
-spring.datasource.password=${DATASOURCE_PASSWORD}
-spring.mail.username=${EMAIL_ADDRESS}
-spring.mail.password=${EMAIL_PASSWORD}
-cloud.name=${CLOUD_NAME}
-api.key=${API_KEY}
-api.secret=${API_SECRET}
+| Variable | Setting | Required |
+|---|---|---|
+| `STREETCODE_ConnectionStrings__DefaultConnection` | MS SQL connection string | yes |
+| `STREETCODE_Blob__BlobStoreKey` | AES key for stored files, exactly 32 characters | yes |
+| `STREETCODE_Payment__Token` | monobank token | no, payments are off without it |
+| `STREETCODE_Instagram__InstagramToken` | Instagram token | no, the Instagram feed is off without it |
+| `STREETCODE_EmailConfiguration__Password` | SMTP password | no, email is off without it |
+
+Example for a local SQL Server, in bash:
+
+```bash
+export STREETCODE_ConnectionStrings__DefaultConnection="Server=127.0.0.1;Database=StreetcodeDb;User Id=sa;Password=<your-password>;TrustServerCertificate=True;MultipleActiveResultSets=true"
+export STREETCODE_Blob__BlobStoreKey="$(openssl rand -hex 16)"
 ```
+
+In PowerShell:
+
+```powershell
+$env:STREETCODE_ConnectionStrings__DefaultConnection = "Server=127.0.0.1;Database=StreetcodeDb;User Id=sa;Password=<your-password>;TrustServerCertificate=True;MultipleActiveResultSets=true"
+```
+
+In Visual Studio or Rider, set them in the run configuration. Do not add
+them to `Properties/launchSettings.json`: that file is committed.
+
+Keep the `BlobStoreKey` value: files stored with one key cannot be read with
+another.
 
 ### Clone
 
@@ -97,7 +114,7 @@ git clone git@github.com:project-studying-dotnet/Streetcode-Server-December2026.
 
 ### Set up the database
 
-1. **Set the connection string.** Open `appsettings.json` and enter your local database connection string.
+1. **Set the connection string.** Set `STREETCODE_ConnectionStrings__DefaultConnection` (see [Environment](#environment)). Do not put it in `appsettings.json`.
 2. **Create the local database.** Run the project and check that the database was created and populated with data.
 
 ### Run locally

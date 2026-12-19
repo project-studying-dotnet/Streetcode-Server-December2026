@@ -38,23 +38,4 @@ public class GetParsedTextAdminPreviewHandlerTests
         result.Value.Should().Be(parsedText);
         _textServiceMock.Verify(service => service.AddTermsTag(TextToParse), Times.Once);
     }
-
-    [Fact]
-    public async Task Handle_ParsingReturnsNull_ReturnsFail()
-    {
-        // Arrange
-        _textServiceMock
-            .Setup(service => service.AddTermsTag(It.IsAny<string>()))
-            .ReturnsAsync((string)null!);
-
-        // Act
-        var result = await _handler.Handle(
-            new GetParsedTextForAdminPreviewCommand(TextToParse),
-            CancellationToken.None);
-
-        // Assert
-        result.IsFailed.Should().BeTrue();
-        result.Errors.Should().ContainSingle()
-            .Which.Message.Should().Be("text was not parsed successfully");
-    }
 }

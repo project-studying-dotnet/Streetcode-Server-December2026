@@ -99,6 +99,7 @@ public class GetTextByStreetcodeIdHandlerTests
     public async Task Handle_TextAndStreetcodeNotFound_ReturnsFailWithIdAndLogsError()
     {
         // Arrange
+        var expectedError = $"Cannot find a text by a streetcode id: {StreetcodeId}, because such streetcode doesn`t exist";
         var query = new GetTextByStreetcodeIdQuery(StreetcodeId);
 
         SetupTextRepository(null);
@@ -108,12 +109,10 @@ public class GetTextByStreetcodeIdHandlerTests
         var result = await _handler.Handle(query, CancellationToken.None);
 
         // Assert
-        // The handler's message wording is a known copy-paste ("transaction link"),
-        // so only the essential part is checked: the failure mentions the streetcode id.
         result.IsFailed.Should().BeTrue();
-        var error = result.Errors.Should().ContainSingle().Subject;
-        error.Message.Should().Contain(StreetcodeId.ToString());
-        _loggerMock.Verify(logger => logger.LogError(query, error.Message), Times.Once);
+        result.Errors.Should().ContainSingle()
+            .Which.Message.Should().Be(expectedError);
+        _loggerMock.Verify(logger => logger.LogError(query, expectedError), Times.Once);
         _textServiceMock.Verify(service => service.AddTermsTag(It.IsAny<string>()), Times.Never);
     }
 

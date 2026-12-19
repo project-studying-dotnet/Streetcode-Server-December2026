@@ -105,18 +105,18 @@ public class CreateTeamLinkHandlerTests
     public async Task Handle_NothingSaved_ReturnsFailAndLogsError()
     {
         // Arrange
+        const string expectedError = "Failed to create a team link";
+
         SetupSaveChangesAsync(0);
 
         // Act
         var result = await _handler.Handle(_query, CancellationToken.None);
 
         // Assert
-        // The handler's message says "a team" instead of "a team link",
-        // so only the beginning of the message is checked.
         result.IsFailed.Should().BeTrue();
-        var error = result.Errors.Should().ContainSingle().Subject;
-        error.Message.Should().StartWith("Failed to create");
-        _loggerMock.Verify(logger => logger.LogError(_query, error.Message), Times.Once);
+        result.Errors.Should().ContainSingle()
+            .Which.Message.Should().Be(expectedError);
+        _loggerMock.Verify(logger => logger.LogError(_query, expectedError), Times.Once);
         _mapperMock.Verify(
             mapper => mapper.Map<TeamMemberLinkDTO>(It.IsAny<object>()),
             Times.Never);

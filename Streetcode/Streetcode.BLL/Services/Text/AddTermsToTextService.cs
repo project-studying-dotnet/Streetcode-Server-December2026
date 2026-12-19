@@ -25,6 +25,11 @@ namespace Streetcode.BLL.Services.Text
 
         public async Task<string> AddTermsTag(string text)
         {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                return string.Empty;
+            }
+
             _text.Clear();
 
             var splittedText = Pattern.Split(text)

@@ -26,6 +26,9 @@ public class CreatePositionHandlerTests
         _repositoryWrapperMock
             .Setup(wrapper => wrapper.PositionRepository)
             .Returns(_positionRepositoryMock.Object);
+        _repositoryWrapperMock
+            .Setup(wrapper => wrapper.SaveChangesAsync())
+            .ReturnsAsync(1);
 
         _handler = new CreatePositionHandler(
             _mapperMock.Object,
@@ -53,7 +56,7 @@ public class CreatePositionHandlerTests
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().BeSameAs(createdPositionDto);
-        _repositoryWrapperMock.Verify(wrapper => wrapper.SaveChanges(), Times.Once);
+        _repositoryWrapperMock.Verify(wrapper => wrapper.SaveChangesAsync(), Times.Once);
         _loggerMock.Verify(
             logger => logger.LogError(It.IsAny<object>(), It.IsAny<string>()),
             Times.Never);
@@ -95,9 +98,9 @@ public class CreatePositionHandlerTests
             .Callback(() => calls.Add("create"))
             .ReturnsAsync(new Positions());
         _repositoryWrapperMock
-            .Setup(wrapper => wrapper.SaveChanges())
+            .Setup(wrapper => wrapper.SaveChangesAsync())
             .Callback(() => calls.Add("save"))
-            .Returns(1);
+            .ReturnsAsync(1);
 
         // Act
         await _handler.Handle(CreateQuery(), CancellationToken.None);
@@ -107,7 +110,7 @@ public class CreatePositionHandlerTests
     }
 
     [Fact]
-    public async Task Handle_SaveChangesThrows_ReturnsFailWithExceptionMessageAndLogsError()
+    public async Task Handle_SaveChangesAsyncThrows_ReturnsFailWithExceptionMessageAndLogsError()
     {
         // Arrange
         const string expectedError = "Database is unavailable";
@@ -117,8 +120,57 @@ public class CreatePositionHandlerTests
             .Setup(repository => repository.CreateAsync(It.IsAny<Positions>()))
             .ReturnsAsync(new Positions());
         _repositoryWrapperMock
-            .Setup(wrapper => wrapper.SaveChanges())
-            .Throws(new InvalidOperationException(expectedError));
+            .Setup(wrapper => wrapper.SaveChangesAsync())
+            .ThrowsAsync(new InvalidOperationException(expectedError));
+
+        // Act
+        var result = await _handler.Handle(query, CancellationToken.None);
+
+        // Assert
+        result.IsFailed.Should().BeTrue();
+        result.Errors.Should().ContainSingle()
+            .Which.Message.Should().Be(expectedError);
+        _loggerMock.Verify(logger => logger.LogError(query, expectedError), Times.Once);
+        _mapperMock.Verify(
+            mapper => mapper.Map<PositionDTO>(It.IsAny<object>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_CreateAsyncThrows_ReturnsFailWithExceptionMessageAndLogsError()
+    {
+        // Arrange
+        const string expectedError = "Database is unavailable";
+        var query = CreateQuery();
+
+        _positionRepositoryMock
+            .Setup(repository => repository.CreateAsync(It.IsAny<Positions>()))
+            .ThrowsAsync(new InvalidOperationException(expectedError));
+
+        // Act
+        var result = await _handler.Handle(query, CancellationToken.None);
+
+        // Assert
+        result.IsFailed.Should().BeTrue();
+        result.Errors.Should().ContainSingle()
+            .Which.Message.Should().Be(expectedError);
+        _loggerMock.Verify(logger => logger.LogError(query, expectedError), Times.Once);
+        _repositoryWrapperMock.Verify(wrapper => wrapper.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
+    public async Task Handle_NothingSaved_ReturnsFailAndLogsError()
+    {
+        // Arrange
+        const string expectedError = "Failed to create a position";
+        var query = CreateQuery();
+
+        _positionRepositoryMock
+            .Setup(repository => repository.CreateAsync(It.IsAny<Positions>()))
+            .ReturnsAsync(new Positions());
+        _repositoryWrapperMock
+            .Setup(wrapper => wrapper.SaveChangesAsync())
+            .ReturnsAsync(0);
 
         // Act
         var result = await _handler.Handle(query, CancellationToken.None);

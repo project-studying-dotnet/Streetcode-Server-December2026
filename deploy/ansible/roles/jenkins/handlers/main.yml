@@ -1,7 +1,9 @@
 - name: Restore SELinux labels on the agent directory
-  ansible.builtin.command:
-    cmd: restorecon -R {{ jenkins_agent_dir }}
-  changed_when: true
+  ansible.builtin.file:
+    path: "{{ jenkins_agent_dir }}"
+    state: directory
+    setype: container_file_t
+    recurse: true
 
 # JCasC is read on start, so a changed casc.yaml or secret needs a restart
 - name: Restart Jenkins

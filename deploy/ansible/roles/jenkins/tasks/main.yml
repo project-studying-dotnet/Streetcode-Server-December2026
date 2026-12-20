@@ -143,11 +143,10 @@
   notify: Restart Jenkins
 
 - name: Build and start the controller
-  ansible.builtin.command:
-    cmd: docker compose up -d --build --remove-orphans
-    chdir: "{{ jenkins_dir }}"
-  register: jenkins_compose_up
-  changed_when: jenkins_compose_up.stderr is search('Created|Recreated|Started|Removed')
+  community.docker.docker_compose_v2:
+    project_src: "{{ jenkins_dir }}"
+    build: always
+    remove_orphans: true
 
 - name: Apply pending restarts before the health check
   ansible.builtin.meta: flush_handlers

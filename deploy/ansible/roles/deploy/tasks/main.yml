@@ -52,12 +52,13 @@
 - name: Build and start the stack
   become: true
   become_user: "{{ deploy_user }}"
-  ansible.builtin.command:
-    cmd: docker compose -f docker-compose.yml -f docker-compose.server.yml up -d --build --remove-orphans
-    chdir: "{{ deploy_dir }}"
-  register: deploy_compose_up
-  # Compose prints "Running" for untouched containers, so a second run reports ok
-  changed_when: deploy_compose_up.stderr is search('Created|Recreated|Started|Removed')
+  community.docker.docker_compose_v2:
+    project_src: "{{ deploy_dir }}"
+    files:
+      - docker-compose.yml
+      - docker-compose.server.yml
+    build: always
+    remove_orphans: true
 
 - name: Wait until the API answers
   ansible.builtin.uri:

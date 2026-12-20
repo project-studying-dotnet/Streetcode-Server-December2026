@@ -26,19 +26,19 @@
 
 - name: Start the proxy
   when: eb_sql_proxy_enabled
-  ansible.builtin.command:
-    cmd: docker compose -f compose.yml up -d --remove-orphans
-    chdir: "{{ eb_sql_proxy_dir }}"
-  register: eb_sql_proxy_up
-  changed_when: eb_sql_proxy_up.stderr is search('Created|Recreated|Started|Removed')
+  community.docker.docker_compose_v2:
+    project_src: "{{ eb_sql_proxy_dir }}"
+    files:
+      - compose.yml
+    remove_orphans: true
 
 - name: Stop and remove the proxy
   when: not eb_sql_proxy_enabled
-  ansible.builtin.command:
-    cmd: docker compose -f compose.yml down
-    chdir: "{{ eb_sql_proxy_dir }}"
-  register: eb_sql_proxy_down
-  changed_when: eb_sql_proxy_down.stderr is search('Removed|Stopped')
+  community.docker.docker_compose_v2:
+    project_src: "{{ eb_sql_proxy_dir }}"
+    files:
+      - compose.yml
+    state: absent
 
 - name: Check the proxy answers on the private address
   when: eb_sql_proxy_enabled

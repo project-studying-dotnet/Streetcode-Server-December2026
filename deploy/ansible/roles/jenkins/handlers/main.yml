@@ -5,7 +5,8 @@
 
 # JCasC is read on start, so a changed casc.yaml or secret needs a restart
 - name: Restart Jenkins
-  ansible.builtin.command:
-    cmd: docker compose restart controller
-    chdir: "{{ jenkins_dir }}"
-  changed_when: true
+  community.docker.docker_compose_v2:
+    project_src: "{{ jenkins_dir }}"
+    services:
+      - controller
+    state: restarted

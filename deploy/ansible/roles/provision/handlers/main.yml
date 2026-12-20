@@ -3,10 +3,18 @@
     name: docker
     state: restarted
 
-- name: Restart sshd
-  # Validate the full config first: a broken sshd_config would lock us out
-  ansible.builtin.shell: /usr/sbin/sshd -t && systemctl restart sshd
-  changed_when: true
+# Two handlers on one topic run in this order. The check goes first: a broken
+# sshd_config would lock us out, and a failed check stops the restart.
+- name: Check the sshd config
+  listen: Restart sshd
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+
+- name: Restart the sshd service
+  listen: Restart sshd
+  ansible.builtin.systemd_service:
+    name: sshd
+    state: restarted
 
 - name: Restart fail2ban
   ansible.builtin.systemd_service:

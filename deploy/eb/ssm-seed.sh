@@ -28,7 +28,8 @@ put() {
   echo "ok  $PREFIX/$name"
 }
 exists() {
-  aws ssm get-parameter --name "$PREFIX/$1" >/dev/null 2>"$tmp/err" && return 0
+  local name=$1
+  aws ssm get-parameter --name "$PREFIX/$name" >/dev/null 2>"$tmp/err" && return 0
   grep -q ParameterNotFound "$tmp/err" && return 1
   cat "$tmp/err" >&2; exit 1
 }

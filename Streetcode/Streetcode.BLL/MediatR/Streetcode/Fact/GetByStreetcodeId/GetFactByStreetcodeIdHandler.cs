@@ -1,8 +1,9 @@
 ﻿using AutoMapper;
 using FluentResults;
 using MediatR;
-using Streetcode.BLL.DTO.AdditionalContent.Subtitles;
+using Microsoft.EntityFrameworkCore;
 using Streetcode.BLL.DTO.Streetcode.TextContent.Fact;
+using Streetcode.BLL.Interfaces.BlobStorage;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.DAL.Repositories.Interfaces.Base;
 
@@ -12,27 +13,41 @@ public class GetFactByStreetcodeIdHandler : IRequestHandler<GetFactByStreetcodeI
 {
     private readonly IMapper _mapper;
     private readonly IRepositoryWrapper _repositoryWrapper;
+    private readonly IBlobService _blobService;
     private readonly ILoggerService _logger;
 
-    public GetFactByStreetcodeIdHandler(IRepositoryWrapper repositoryWrapper, IMapper mapper, ILoggerService logger)
+    public GetFactByStreetcodeIdHandler(IRepositoryWrapper repositoryWrapper, IMapper mapper, IBlobService blobService, ILoggerService logger)
     {
         _repositoryWrapper = repositoryWrapper;
         _mapper = mapper;
+        _blobService = blobService;
         _logger = logger;
     }
 
     public async Task<Result<IEnumerable<FactDto>>> Handle(GetFactByStreetcodeIdQuery request, CancellationToken cancellationToken)
     {
-        var fact = await _repositoryWrapper.FactRepository
-            .GetAllAsync(f => f.StreetcodeId == request.StreetcodeId);
+        var facts = await _repositoryWrapper.FactRepository
+            .GetAllAsync(
+                f => f.StreetcodeId == request.StreetcodeId,
+                include: q => q.Include(f => f.Image).ThenInclude(img => img!.ImageDetails));
 
-        if (fact is null)
+        if (facts is null)
         {
             string errorMsg = $"Cannot find any fact by the streetcode id: {request.StreetcodeId}";
             _logger.LogError(request, errorMsg);
             return Result.Fail(new Error(errorMsg));
         }
 
-        return Result.Ok(_mapper.Map<IEnumerable<FactDto>>(fact));
+        var factDtos = _mapper.Map<IEnumerable<FactDto>>(facts.OrderBy(f => f.Index));
+
+        foreach (var factDto in factDtos)
+        {
+            if (factDto.Image?.BlobName is not null)
+            {
+                factDto.Image.Base64 = _blobService.FindFileInStorageAsBase64(factDto.Image.BlobName);
+            }
+        }
+
+        return Result.Ok(factDtos);
     }
 }

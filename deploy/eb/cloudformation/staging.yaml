@@ -40,8 +40,8 @@ Parameters:
     Description: Add the 1433 rule from the EB instances to AppSecurityGroupId
   DbInstanceClass:
     Type: String
-    Default: db.t3.medium
-    Description: RDS for SQL Server Express; db.t3.micro is too small for SQL Server
+    Default: db.t3.micro
+    Description: RDS for SQL Server Express; sized for the AWS Free plan, raise it on a paid account
   DbAllocatedStorage:
     Type: Number
     Default: 20
@@ -50,9 +50,10 @@ Parameters:
     Description: GiB of gp3 storage (20 is the minimum for SQL Server)
   DbBackupRetentionDays:
     Type: Number
-    Default: 7
+    Default: 1
     MinValue: 1
     MaxValue: 35
+    Description: Days of automated backups; the AWS Free plan rejects 7
   AdminCidr:
     Type: String
     AllowedPattern: "^([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}$"

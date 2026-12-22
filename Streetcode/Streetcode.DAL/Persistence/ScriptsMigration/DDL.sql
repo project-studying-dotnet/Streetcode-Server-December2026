@@ -826,3 +826,35 @@ GO
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+GO
+
+IF NOT EXISTS(SELECT * FROM [entity_framework].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261222104953_AddFactIndex')
+BEGIN
+    ALTER TABLE [streetcode].[facts] ADD [Index] int NOT NULL DEFAULT 0;
+END;
+GO
+
+IF NOT EXISTS(SELECT * FROM [entity_framework].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261222104953_AddFactIndex')
+BEGIN
+
+                    UPDATE f
+                    SET f.[Index] = o.[Position]
+                    FROM [streetcode].[facts] AS f
+                    INNER JOIN (
+                        SELECT [Id], ROW_NUMBER() OVER (PARTITION BY [StreetcodeId] ORDER BY [Id]) AS [Position]
+                        FROM [streetcode].[facts]
+                    ) AS o ON o.[Id] = f.[Id];
+END;
+GO
+
+IF NOT EXISTS(SELECT * FROM [entity_framework].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261222104953_AddFactIndex')
+BEGIN
+    INSERT INTO [entity_framework].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261222104953_AddFactIndex', N'6.0.11');
+END;
+GO
+
+COMMIT;
+GO
+

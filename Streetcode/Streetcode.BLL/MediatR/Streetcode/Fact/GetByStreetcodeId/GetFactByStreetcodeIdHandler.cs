@@ -29,7 +29,7 @@ public class GetFactByStreetcodeIdHandler : IRequestHandler<GetFactByStreetcodeI
         var facts = await _repositoryWrapper.FactRepository
             .GetAllAsync(
                 f => f.StreetcodeId == request.StreetcodeId,
-                include: q => q.Include(f => f.Image).ThenInclude(img => img!.ImageDetails));
+                include: q => q.Include(f => f.Image!.ImageDetails!));
 
         if (facts is null)
         {
@@ -40,12 +40,9 @@ public class GetFactByStreetcodeIdHandler : IRequestHandler<GetFactByStreetcodeI
 
         var factDtos = _mapper.Map<IEnumerable<FactDto>>(facts.OrderBy(f => f.Index));
 
-        foreach (var factDto in factDtos)
+        foreach (var factDto in factDtos.Where(f => f.Image?.BlobName is not null))
         {
-            if (factDto.Image?.BlobName is not null)
-            {
-                factDto.Image.Base64 = _blobService.FindFileInStorageAsBase64(factDto.Image.BlobName);
-            }
+            factDto.Image!.Base64 = _blobService.FindFileInStorageAsBase64(factDto.Image.BlobName!);
         }
 
         return Result.Ok(factDtos);

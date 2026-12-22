@@ -200,7 +200,8 @@ time) 00:00/07:00 UTC become 03:00/10:00 Kyiv, an hour after the VM.
   (labels: `aws elasticbeanstalk describe-application-versions --application-name streetcode`)
 - **Secret change:** rerun `ssm-seed.sh` (or `put-parameter` one value), then
   `update-environment` with the current version label: EB reads secrets only
-  when it deploys.
+  when it deploys. `restart-app-server` is not enough: it left the containers
+  running with the old value (seen on 22.12, moving to RDS).
 - **Your IP changed:** the site hangs and nginx logs nothing. Rerun
   `deploy.sh staging` with the new `ADMIN_CIDR`.
 - **Certificate:** ACM renews it by itself while the validation record stays

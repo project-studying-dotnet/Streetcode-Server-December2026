@@ -13,7 +13,27 @@ public class StreetcodeProfile : Profile
         CreateMap<StreetcodeContent, StreetcodeDTO>()
             .ForMember(x => x.StreetcodeType, conf => conf.MapFrom(s => GetStreetcodeType(s)))
             .ReverseMap();
+
         CreateMap<StreetcodeContent, StreetcodeShortDTO>().ReverseMap();
+
+        CreateMap<StreetcodeContent, StreetcodeAdminFormDTO>(MemberList.None)
+            .ForMember(d => d.StreetcodeType, opt => opt.MapFrom(s => GetStreetcodeType(s)));
+
+        CreateMap<PersonStreetcode, StreetcodeAdminFormDTO>()
+            .IncludeBase<StreetcodeContent, StreetcodeAdminFormDTO>();
+
+        CreateMap<StreetcodeAdminFormDTO, EventStreetcode>(MemberList.None);
+
+        CreateMap<StreetcodeAdminFormDTO, PersonStreetcode>(MemberList.None)
+            .ForMember(d => d.FirstName, opt => opt.MapFrom(s =>
+                s.StreetcodeType == StreetcodeType.Person
+                    ? s.FirstName ?? string.Empty
+                    : string.Empty))
+            .ForMember(d => d.LastName, opt => opt.MapFrom(s =>
+                s.StreetcodeType == StreetcodeType.Person
+                    ? s.LastName ?? string.Empty
+                    : string.Empty));
+
         CreateMap<StreetcodeContent, StreetcodeMainPageDTO>()
              .ForPath(dto => dto.Text, conf => conf
                 .MapFrom(e => e.Text.Title))
@@ -23,7 +43,7 @@ public class StreetcodeProfile : Profile
 
     private StreetcodeType GetStreetcodeType(StreetcodeContent streetcode)
     {
-        if(streetcode is EventStreetcode)
+        if (streetcode is EventStreetcode)
         {
             return StreetcodeType.Event;
         }

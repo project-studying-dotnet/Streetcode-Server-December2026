@@ -40,7 +40,9 @@ jobs:
             /k:"project-studying-dotnet_Streetcode-Server-December2026" \
             /o:"project-studying-dotnet" \
             /d:sonar.token="$SONAR_TOKEN" \
-            /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml
+            /d:sonar.cs.vscoveragexml.reportsPaths=coverage.xml \
+            /d:sonar.coverage.exclusions="**/Persistence/Migrations/**" \
+            /d:sonar.exclusions="**/Persistence/ScriptsMigration/**"
 
           dotnet build "Streetcode/Streetcode.sln" --no-incremental
 

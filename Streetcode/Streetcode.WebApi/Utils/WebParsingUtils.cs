@@ -34,6 +34,11 @@ public class WebParsingUtils
         _streetcodeContext = streetcodeContext;
     }
 
+    // Settable so that the tests can use a local server and a temporary folder
+    public string FileUrl { get; init; } = _fileToParseUrl;
+
+    public string ExtractTo { get; init; } = "/root/build/StreetCode/Streetcode/Streetcode.DAL";
+
     public static async Task DownloadAndExtractAsync(
         string fileUrl,
         string zipPath,
@@ -101,11 +106,7 @@ public class WebParsingUtils
         }
     }
 
-    public Task ParseZipFileFromWebAsync() =>
-        ParseZipFileFromWebAsync(_fileToParseUrl, "/root/build/StreetCode/Streetcode/Streetcode.DAL");
-
-    // Lets the tests point the download at a local server and a temporary folder
-    public async Task ParseZipFileFromWebAsync(string fileUrl, string extractTo)
+    public async Task ParseZipFileFromWebAsync()
     {
         var projRootDirectory = Directory.GetParent(Environment.CurrentDirectory)?.FullName!;
 
@@ -116,7 +117,7 @@ public class WebParsingUtils
 
         try
         {
-            await DownloadAndExtractAsync(fileUrl, zipPath, extractTo, cancellationToken);
+            await DownloadAndExtractAsync(FileUrl, zipPath, ExtractTo, cancellationToken);
             Console.WriteLine("Download and extraction completed successfully.");
 
             if (File.Exists(zipPath))
@@ -124,7 +125,7 @@ public class WebParsingUtils
                 File.Delete(zipPath);
             }
 
-            await ProcessCsvFileAsync(extractTo);
+            await ProcessCsvFileAsync(ExtractTo);
         }
         catch (Exception ex)
         {

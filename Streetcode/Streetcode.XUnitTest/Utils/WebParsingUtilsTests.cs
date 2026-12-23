@@ -95,7 +95,8 @@ public sealed class WebParsingUtilsTests : IDisposable
         });
 
         await using var dbContext = new StreetcodeDbContext();
-        await new WebParsingUtils(dbContext).ParseZipFileFromWebAsync(url + "houses.zip", _extractTo);
+        var utils = new WebParsingUtils(dbContext) { FileUrl = url + "houses.zip", ExtractTo = _extractTo };
+        await utils.ParseZipFileFromWebAsync();
 
         // Fails the test if the request never reached the local server
         await serve.WaitAsync(TimeSpan.FromSeconds(5));

@@ -6,14 +6,15 @@ its network rules. The site itself runs on Elastic Beanstalk behind an ALB,
 described in CloudFormation (`deploy/eb`).
 
 ```text
-browser ──443──> ALB ──> Elastic Beanstalk (client, API) ──1433──> API VM (MS SQL, Jenkins)
+browser ──443──> ALB ──> Elastic Beanstalk (client, API) ──1433──> RDS for SQL Server
+                                                          API VM (Jenkins)
                                                                     no port open to the internet
 ```
 
 | Resource | What it is |
 |---|---|
-| `aws_instance.app` | API VM `streetcode-dev`, `m7i-flex.large` (8 GB): MS SQL, Jenkins and image builds |
-| `aws_security_group.app` | API VM: outbound only. The 1433 rule from the EB instances belongs to the `streetcode-staging` CloudFormation stack |
+| `aws_instance.app` | API VM `streetcode-dev`, `m7i-flex.large` (8 GB): Jenkins and image builds |
+| `aws_security_group.app` | API VM: outbound only |
 | `aws_key_pair.admin` | SSH key for the admin user |
 
 The VM has no inbound SSH port: admins connect through AWS SSM Session

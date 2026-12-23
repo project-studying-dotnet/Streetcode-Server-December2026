@@ -5,14 +5,15 @@ Description: >-
   Streetcode staging (#36), step 2 of 2: Elastic Beanstalk (Docker, AL2023)
   behind an Application Load Balancer with an ACM certificate, images in ECR,
   uploads on EFS, secrets from SSM Parameter Store, and the Jenkins role that
-  deploys to it. MS SQL stays on the API VM (deploy/terraform + Ansible).
+  deploys to it. The database is RDS for SQL Server; the VM of
+  deploy/terraform runs Jenkins only.
 
 #   internet -> Route 53 (dns.yaml) -> ALB, TLS, every AZ of the VPC
 #            -> EB instances, MinInstances..MaxInstances
 #                 web (nginx: client, /api, /swagger, /healthz)
 #                   -> oauth2-proxy (GitHub team sign-in)
 #                   -> api (Streetcode API image from ECR)
-#            -> API VM: MS SQL on 1433 through the eb_sql_proxy Ansible role
+#            -> RDS for SQL Server on 1433
 
 Parameters:
   NamePrefix:
@@ -30,14 +31,6 @@ Parameters:
   SubnetIds:
     Type: List<AWS::EC2::Subnet::Id>
     Description: Subnets in at least two AZs (the default subnets); ALB, instances and EFS mount targets go there
-  AppSecurityGroupId:
-    Type: AWS::EC2::SecurityGroup::Id
-    Description: Security group of the API VM (streetcode-app); MS SQL is opened in it for the EB instances
-  LiveSqlAccess:
-    Type: String
-    Default: "true"
-    AllowedValues: ["true", "false"]
-    Description: Add the 1433 rule from the EB instances to AppSecurityGroupId
   DbInstanceClass:
     Type: String
     Default: db.t3.micro
@@ -129,7 +122,6 @@ Parameters:
 
 Conditions:
   HasHttpCidr: !Not [!Equals [!Ref HttpCidr, ""]]
-  OpenLiveSql: !Equals [!Ref LiveSqlAccess, "true"]
   IsRunning: !Equals [!Ref Running, "true"]
   ScheduleOn: !Equals [!Ref ScheduleEnabled, "true"]
   AtApex: !Equals [!Ref SiteSubdomain, ""]
@@ -339,11 +331,6 @@ Resources:
           FromPort: 443
           ToPort: 443
           CidrIp: 0.0.0.0/0
-        - Description: MS SQL on the API VM
-          IpProtocol: tcp
-          FromPort: 1433
-          ToPort: 1433
-          DestinationSecurityGroupId: !Ref AppSecurityGroupId
         - Description: MS SQL on RDS
           IpProtocol: tcp
           FromPort: 1433
@@ -403,22 +390,8 @@ Resources:
       ToPort: 2049
       SourceSecurityGroupId: !Ref EbSecurityGroup
 
-  # The one change to a resource outside this stack: a rule on the API VM's
-  # group. MS SQL itself listens on the VM's private address through socat
-  # (Ansible role eb_sql_proxy).
-  AppMssqlFromEb:
-    Type: AWS::EC2::SecurityGroupIngress
-    Condition: OpenLiveSql
-    Properties:
-      GroupId: !Ref AppSecurityGroupId
-      Description: !Sub MS SQL from the ${NamePrefix} EB instances only
-      IpProtocol: tcp
-      FromPort: 1433
-      ToPort: 1433
-      SourceSecurityGroupId: !Ref EbSecurityGroup
-
   # -------------------------------------------------------- database ---
-  # RDS for SQL Server Express replaces MS SQL in Docker on the API VM (#51).
+  # RDS for SQL Server Express (#51).
   # The default VPC has public subnets only: the instance gets no public
   # address (PubliclyAccessible false) and its security group lets in the EB
   # instances alone, so nothing outside the VPC can reach port 1433.

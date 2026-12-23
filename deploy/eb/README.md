@@ -14,7 +14,7 @@ browser ──▶ Route 53: <domain>            (subdomain delegated to Route 53
                └─▶ api            Streetcode API
                             │ 1433, from the EB security group only
                             ▼
-             API VM (streetcode-dev): socat proxy → MS SQL 2022 (Docker) + Jenkins
+             RDS for SQL Server Express (not publicly accessible)
 ```
 
 | Piece | Where | Why |
@@ -35,7 +35,7 @@ browser ──▶ Route 53: <domain>            (subdomain delegated to Route 53
 - `cloudformation/staging.yaml`: ECR, S3, EFS, security groups, IAM, ACM,
   the EB application and environment, the DNS record (stack `<prefix>-staging`)
 - `cloudformation/deploy.sh`: creates or updates either stack; looks up the
-  default VPC, its subnets and the API VM's security group
+  default VPC and its subnets
 - `bundle/`: what EB runs: `docker-compose.yml` and platform hooks
   - `prebuild/00_imds.sh` blocks the instance metadata service for containers,
     `01_efs.sh` mounts EFS (remounts if root cannot write),
@@ -47,7 +47,6 @@ browser ──▶ Route 53: <domain>            (subdomain delegated to Route 53
   environment, then check the version and the load balancer targets
 - `jenkins-profile.sh`: puts the Jenkins instance profile on the API VM
 - `ssm-seed.sh`: creates the four SSM parameters
-- `../ansible/roles/eb_sql_proxy`: MS SQL on the VM's private address for EB
 
 ## First rollout
 
@@ -98,22 +97,18 @@ The stack waits until ACM sees its validation record (up to 30 minutes),
 then creates the environment (about 15 minutes). The environment starts
 with the EB sample app; the real stack arrives with the first deploy.
 
-The one change outside the stack is the 1433 rule on the API VM's security
-group (`LiveSqlAccess`).
+### 5. Database login
 
-### 5. MS SQL for EB
+The stack creates the RDS instance (outputs `DbEndpoint` and
+`DbMasterSecretArn`). The API does not use the admin login. Create once:
 
-MS SQL listens on 127.0.0.1 on the VM. A socat container on the host network
-forwards the VM's private address to it, and firewalld lets the VPC in.
-Neither touches the running API or MS SQL containers:
-
-```bash
-cd deploy/ansible && ansible-playbook site.yml --tags eb_sql
-```
-
-Check from an EB instance (SSM Run Command):
-`timeout 3 bash -c '</dev/tcp/<VM private ip>/1433' && echo open`.
-`No route to host` means firewalld; a timeout means the security group.
+1. A tunnel to the instance through an EB instance (port 1433 is open to them
+   only): SSM document `AWS-StartPortForwardingSessionToRemoteHost`.
+2. The database `StreetcodeDb` with collation `SQL_Ukrainian_CP1251_CI_AS`,
+   `READ_COMMITTED_SNAPSHOT ON`, and a login that is `db_owner` of it only
+   (the API applies migrations at start).
+3. The connection string in `<ssm prefix>/db_connection_string`, then redeploy
+   (see [Operations](#operations)).
 
 ### 6. Callback URL
 
@@ -223,7 +218,6 @@ time) 00:00/07:00 UTC become 03:00/10:00 Kyiv, an hour after the VM.
 | Jenkins: `vCPU limit of 8` | `RollingWithAdditionalBatch` starts an extra instance | `Rolling` |
 | Jenkins: deploy done but the stage fails on health `Red` | EB's colour keeps old Auto Scaling events for a while | the stage checks the version and the target health instead |
 | `ConfigurationValidationException: LoadBalancer type option cannot be changed` | an environment created as SingleInstance cannot get an ALB in place | create it load-balanced from the start (this template does) |
-| API: `No route to host` to 1433 | firewalld on the API VM | rich rule for the VPC in `eb_sql_proxy` |
 | Trivy gate fails on the web image | CVEs in the stable nginx line | nginx mainline + `apk upgrade` |
 | Jenkins: `Skipping file /work/eb-<tag>.zip. File/Directory is not readable` | SELinux enforcing on the Jenkins host | `jenkins-deploy.sh` mounts its temp dir with `:z` |
 | EB event: `not authorized to perform: s3:GetObjectAcl` / `s3:GetBucketPolicy` / `s3:DeleteObject` | `UpdateEnvironment` works on the bundle and on EB's storage bucket with the caller's rights | the Jenkins role has these actions on the two buckets only; add the next one EB names, not the EB admin policy |

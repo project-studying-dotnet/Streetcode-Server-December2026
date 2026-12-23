@@ -5,7 +5,7 @@
 - **Period:** 18.12.2026 – 23.12.2026
 - **Report date:** 24.12.2026
 - **Author:** Oleksandr Korchenko
-- **Project:** HistoryCode (StreetCode)
+- **Project:** StreetCode
 - **Audience:** DevOps mentor
 - **Goal:** Move the staging built in the test fork into the team repository, so that every green `dev` build deploys itself, then move the database to Amazon RDS and shrink the VM.
 
@@ -18,7 +18,6 @@ The team staging **https://streetcodelab.brewly.online** now runs from the team 
 **Main goal:** A team staging on AWS that is described as code in the team repository and updates itself from `dev`.
 
 **Other goals:**
-- Take secrets out of `appsettings*.json` (issue #7).
 - Move MS SQL to RDS and remove it from the VM (issues #51, #86).
 - Follow the mentor's recommendations: finish the Ansible stage, replace `shell`/`command` with standard modules.
 - Stay within the AWS Free plan.
@@ -33,18 +32,17 @@ The team staging **https://streetcodelab.brewly.online** now runs from the team 
 | 3 | Elastic Beanstalk behind an ALB in CloudFormation | Done | Oleksandr | 18.12.2026 | #36, [PR #83](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/83) |
 | 4 | Automatic deploy of every green `dev` build | Done | Oleksandr | 18.12.2026 | [PR #84](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/84), closed #36 |
 | 5 | Staging client renders and calls its own `/api`, package versions pinned | Done | Oleksandr | 18.12.2026 | [PR #85](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/85) |
-| 6 | Previous weekly report | Done | Oleksandr | 18.12.2026 | [PR #47](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/47) |
-| 7 | Secrets moved from `appsettings*.json` to environment variables; staging reads them from SSM | Done | Oleksandr | 19.12.2026 | #7, [PR #91](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/91) |
-| 8 | Unused edge VM removed from Terraform | Done | Oleksandr | 19.12.2026 | [PR #92](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/92) |
-| 9 | RDS for SQL Server Express in the staging stack, fitted into the Free plan | Done | Oleksandr | 22.12.2026 | #51, [PR #95](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/95), [#107](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/107) |
-| 10 | `shell`/`command` in Ansible replaced with standard modules | Done | Oleksandr | 20.12.2026 | #96, [PR #97](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/97), [#98](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/98) |
-| 11 | SonarCloud: EF migrations out of coverage, `DDL.sql` out of analysis | Done | Oleksandr | 22.12.2026 | #116, [PR #117](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/117) |
-| 12 | Docs: redeploy after a secret change | Done | Oleksandr | 22.12.2026 | [PR #118](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/118) |
-| 13 | Staging switched to RDS with a dedicated SQL login instead of `sa` | Done | Oleksandr | 22.12.2026 | #51, closed 23.12 |
-| 14 | MS SQL and `socat` removed; final backup to a private S3 bucket; old containers and volumes deleted | Done | Oleksandr | 23.12.2026 | #86, [PR #119](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/119) |
-| 15 | VM downsized from `m7i-flex.large` (8 GB) to `t3.small` (2 GB + swap) | Done | Oleksandr | 23.12.2026 | #86, [PR #120](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/120) |
-| 16 | Reviews of developer PRs | Done | Oleksandr | 23.12.2026 | 7 approvals: server #90, #104, #105, #114, #115; client #3, #4 |
-| 17 | API and Jenkins VM described in CloudFormation instead of Terraform | In progress | Oleksandr | — | [#87](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/issues/87) |
+| 6 | Secrets moved from `appsettings*.json` to environment variables; staging reads them from SSM | Done | Oleksandr | 19.12.2026 | #7, [PR #91](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/91) |
+| 7 | Unused edge VM removed from Terraform | Done | Oleksandr | 19.12.2026 | [PR #92](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/92) |
+| 8 | RDS for SQL Server Express in the staging stack, fitted into the Free plan | Done | Oleksandr | 22.12.2026 | #51, [PR #95](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/95), [#107](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/107) |
+| 9 | `shell`/`command` in Ansible replaced with standard modules | Done | Oleksandr | 20.12.2026 | #96, [PR #97](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/97), [#98](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/98) |
+| 10 | SonarCloud: EF migrations out of coverage, `DDL.sql` out of analysis | Done | Oleksandr | 22.12.2026 | #116, [PR #117](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/117) |
+| 11 | Docs: redeploy after a secret change | Done | Oleksandr | 22.12.2026 | [PR #118](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/118) |
+| 12 | Staging switched to RDS with a dedicated SQL login instead of `sa` | Done | Oleksandr | 22.12.2026 | #51, closed 23.12 |
+| 13 | MS SQL and `socat` removed; final backup to a private S3 bucket; old containers and volumes deleted | Done | Oleksandr | 23.12.2026 | #86, [PR #119](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/119) |
+| 14 | VM downsized from `m7i-flex.large` (8 GB) to `t3.small` (2 GB + swap) | Done | Oleksandr | 23.12.2026 | #86, [PR #120](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/120) |
+| 15 | Reviews of developer PRs | Done | Oleksandr | 23.12.2026 | 7 approvals: server #90, #104, #105, #114, #115; client #3, #4 |
+| 16 | API and Jenkins VM described in CloudFormation instead of Terraform | In progress | Oleksandr | — | [#87](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/issues/87) |
 
 ## Results
 
@@ -70,15 +68,12 @@ The team staging **https://streetcodelab.brewly.online** now runs from the team 
 | 3 | RDS did not fit the AWS Free plan limits as first written | The stack was adjusted (PR #107) | Done |
 | 4 | Jenkins build #34 failed: the VM was restarted for the resize during its deploy | Elastic Beanstalk finished the deploy on its own, staging was not affected. Build #35 is the check | Done. A resize needs an idle Jenkins |
 | 5 | Jenkins builds are `UNSTABLE`: Trivy finds 2 fixable CRITICAL issues in the API image (`net6.0` on Debian 11) | The developers plan the move to .NET 10; after it the SDK version changes in the Dockerfile, Jenkinsfile and two workflows | Open |
-| 6 | The staging catalog is empty: the API only applies migrations, `SeedDataAsync()` is commented out | Question to the team: seed from code or fill through the admin panel | Open |
-| 7 | `terraform apply` from `dev` would destroy the nightly stop and start of the VM: they are in the state but not in the team repo | Only `apply -target` until the schedule is ported; to be solved together with #87 | Open, **risk** |
-| 8 | The SonarCloud Quality Gate on `dev` is red after the merge of #105: 56.5% coverage on new code (80% required). It passed on the previous commit (81.2%) | To be raised with the author of the change and the team | Open |
+| 6 | The staging catalog is empty: the API only applies migrations, `SeedDataAsync()` is commented out | The developers decided to fill it through the admin panel | Decided, content still to be added |
+| 7 | The SonarCloud Quality Gate on `dev` is red after the merge of #105: 56.5% coverage on new code (80% required). It passed on the previous commit (81.2%) | Proposed a fix with tests: [PR #123](https://github.com/project-studying-dotnet/Streetcode-Server-December2026/pull/123) | Open |
 
 ## Next Steps
 
-- Finish #87: import the VM into CloudFormation, including the nightly schedule, then remove `deploy/terraform`.
 - Get the `dev` Quality Gate green together with the developers.
-- Agree with the team how to fill the staging database with test data.
 - Move the pre-commit baseline and the staging section of the README from the fork.
 - Clean up the staging OAuth Apps (#89); rename `build.yml` and remove `blank.yml` (#88).
 - Research tasks from the mentor's recommendations: OWASP Top 10 for LLM, ISO 27001 and NIST (#93), outbound traffic of an AI IDE (#94).
@@ -97,11 +92,13 @@ The team staging **https://streetcodelab.brewly.online** now runs from the team 
 ## Comments and Conclusions
 
 - A green pull request does not guarantee a green `dev`: the gate has to be checked after the merge too.
-- When a state file holds more than the repository, a plain `apply` is destructive. The code and the state have to move together.
 - Without a lock file the same source code gives a different application on another day.
 - Removing the old database was a separate step after switching to the new one, which kept a way back.
 
-**Question to the mentor:** is a table "requirement → what covers it" (SELinux, firewalld, fail2ban, gitleaks, SonarCloud, Trivy, SSM) enough for the security review you recommended, and which controls do you still expect?
+**Questions to the mentor:**
+
+1. Is a table "requirement → what covers it" (SELinux, firewalld, fail2ban, gitleaks, SonarCloud, Trivy, SSM) enough for the security review you recommended, and which controls do you still expect?
+2. Is it safe in this case to exclude EF migrations from coverage and `DDL.sql` from analysis in SonarCloud (PR #117)?
 
 ## Appendix and Resources
 

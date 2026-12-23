@@ -8,9 +8,8 @@
 #   ADMIN_CIDR       your public IP as /32                         (required, staging)
 #   OAUTH_CLIENT_ID  client ID of the GitHub OAuth App             (required, staging)
 #   HTTP_CIDR, SITE_SUBDOMAIN, OAUTH_GITHUB_USERS, NAME_PREFIX, SSM_PREFIX,
-#   SCHEDULE_ENABLED, RUNNING, LIVE_SQL_ACCESS: see the stack parameters
-# The VPC, its default subnets and the API VM's security group are looked
-# up, not typed. Secrets are in SSM already (deploy/eb/ssm-seed.sh).
+#   SCHEDULE_ENABLED, RUNNING: see the stack parameters
+# The VPC and its default subnets are looked up, not typed. Secrets are in SSM already (deploy/eb/ssm-seed.sh).
 set -euo pipefail
 export AWS_PROFILE=${AWS_PROFILE:-streetcode} AWS_REGION=${AWS_REGION:-eu-north-1}
 here=$(cd "$(dirname "$0")" && pwd)
@@ -35,19 +34,13 @@ case ${1:-} in
     subnets=$(aws ec2 describe-subnets \
       --filters "Name=vpc-id,Values=$vpc" Name=default-for-az,Values=true \
       --query 'Subnets[].SubnetId' --output text | tr '\t' ',')
-    app_sg=$(aws ec2 describe-security-groups \
-      --filters "Name=vpc-id,Values=$vpc" "Name=group-name,Values=${APP_SG_NAME:-streetcode-app}" \
-      --query 'SecurityGroups[0].GroupId' --output text)
-    [[ $app_sg == sg-* ]] || { echo "API VM security group not found" >&2; exit 1; }
-
     aws cloudformation deploy --stack-name "$prefix-staging" \
       --template-file "$here/staging.yaml" --no-fail-on-empty-changeset \
       --capabilities CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
       --parameter-overrides \
         "NamePrefix=$prefix" \
         "SsmPrefix=${SSM_PREFIX:-/streetcode/staging}" \
-        "VpcId=$vpc" "SubnetIds=$subnets" "AppSecurityGroupId=$app_sg" \
-        "LiveSqlAccess=${LIVE_SQL_ACCESS:-true}" \
+        "VpcId=$vpc" "SubnetIds=$subnets" \
         "AdminCidr=$ADMIN_CIDR" "HttpCidr=${HTTP_CIDR:-}" \
         "DomainName=$DOMAIN_NAME" "HostedZoneId=$zone" \
         "SiteSubdomain=${SITE_SUBDOMAIN:-}" \

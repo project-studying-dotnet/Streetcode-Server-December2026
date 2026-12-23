@@ -1,16 +1,13 @@
 # Staging configuration (Ansible)
 
-Configures the API VM that `deploy/terraform` creates (#36): the server stack
-from `dev`, MS SQL, Jenkins, and the MS SQL proxy for the Elastic Beanstalk
-stage. Everything runs from your machine over SSM; the VM has no inbound SSH
+Configures the VM that `deploy/terraform` creates (#36): the host and Jenkins.
+The application runs on Elastic Beanstalk (`deploy/eb`) with RDS. Everything runs from your machine over SSM; the VM has no inbound SSH
 port.
 
 | Role | What it does |
 |---|---|
 | `provision` | Package updates, Docker CE + Compose with a hardened `daemon.json`, SELinux enforcing, firewalld with `ssh` and `http` only, fail2ban, SSH without root or passwords, a `deploy` user |
-| `deploy` | Checks out `dev` into `/opt/streetcode`, writes `.env` with a generated SA password and file encryption key, runs the root `docker-compose.yml` with the API on port 80 and waits for Swagger to answer 200 |
 | `jenkins` | Jenkins controller in Docker on `127.0.0.1:8081`, configured by JCasC, and a build agent on the host (`jenkins-agent` user, Trivy). Off the default run with `--skip-tags jenkins` |
-| `eb_sql_proxy` | A `socat` container that forwards the VM's private address `:1433` to MS SQL on loopback, so the Elastic Beanstalk API can reach the database. Runs only with `--tags eb_sql` |
 
 ## Before the first run
 
@@ -51,30 +48,12 @@ ansible-playbook site.yml
 Run the playbook a second time: it must finish with `changed=0`. The roles are
 idempotent, so a repeated run only confirms the state.
 
-Check that the API answers and the containers run as the `deploy` user:
-
-```bash
-ssh streetcode-dev 'curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1/swagger/index.html'
-ssh streetcode-dev 'sudo docker ps'
-```
-
-**Redeploy** the latest `dev` by running `ansible-playbook site.yml` again.
-
 ## Secrets
 
 Generated on the first run and kept on the control machine in
 `deploy/ansible/.secrets/` (git-ignored), never in git or on the CI:
-
-| File | Used for |
-|---|---|
-| `sa_password` | MS SQL `sa` password (the role adds the `Sc1-` prefix for the MS SQL policy) |
-| `blob_store_key` | `STREETCODE_Blob__BlobStoreKey`, the 32-character key for stored files |
-| `jenkins_admin_password` | Jenkins `admin` login |
-| `monobank_token`, `instagram_token`, `smtp_password` | Optional: create the file to switch the integration on; a missing file means an empty value |
-
-The values reach the API as environment variables through `/opt/streetcode/.env`
-(mode `0600`, owner `deploy`). Keep a copy of `.secrets/` outside the repo:
-losing `blob_store_key` makes the stored files unreadable.
+`jenkins_admin_password`, the Jenkins `admin` login. The application's secrets
+are in SSM Parameter Store (`deploy/eb/README.md`).
 
 ## Jenkins
 
@@ -98,16 +77,3 @@ ansible-playbook site.yml --tags jenkins
 ```bash
 ssh -N -L 8081:127.0.0.1:8081 streetcode-dev
 ```
-
-## MS SQL for Elastic Beanstalk
-
-```bash
-ansible-playbook site.yml --tags eb_sql
-```
-
-MS SQL keeps listening on `127.0.0.1:1433`. The `socat` container listens on
-the VM's private address and passes TCP through unchanged (the SQL client's
-TLS included); firewalld lets the VPC (`172.31.0.0/16`) in, and the security
-group of the Elastic Beanstalk stage (a later step of #36) narrows it to
-its instances. The running API and MS SQL containers are not restarted. Set
-`eb_sql_proxy_enabled: false` and run the tag again to remove the proxy.

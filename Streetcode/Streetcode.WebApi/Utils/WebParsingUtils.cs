@@ -101,19 +101,22 @@ public class WebParsingUtils
         }
     }
 
-    public async Task ParseZipFileFromWebAsync()
+    public Task ParseZipFileFromWebAsync() =>
+        ParseZipFileFromWebAsync(_fileToParseUrl, "/root/build/StreetCode/Streetcode/Streetcode.DAL");
+
+    // Lets the tests point the download at a local server and a temporary folder
+    public async Task ParseZipFileFromWebAsync(string fileUrl, string extractTo)
     {
         var projRootDirectory = Directory.GetParent(Environment.CurrentDirectory)?.FullName!;
 
         // The archive is temporary: keep it out of the project folder (and out of git)
         var zipPath = Path.Combine(Path.GetTempPath(), $"houses-{Guid.NewGuid():N}.zip");
-        var extractTo = $"/root/build/StreetCode/Streetcode/Streetcode.DAL";
 
         var cancellationToken = new CancellationTokenSource().Token;
 
         try
         {
-            await DownloadAndExtractAsync(_fileToParseUrl, zipPath, extractTo, cancellationToken);
+            await DownloadAndExtractAsync(fileUrl, zipPath, extractTo, cancellationToken);
             Console.WriteLine("Download and extraction completed successfully.");
 
             if (File.Exists(zipPath))

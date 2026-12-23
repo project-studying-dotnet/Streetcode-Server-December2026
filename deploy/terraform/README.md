@@ -13,7 +13,7 @@ browser ──443──> ALB ──> Elastic Beanstalk (client, API) ──1433�
 
 | Resource | What it is |
 |---|---|
-| `aws_instance.app` | API VM `streetcode-dev`, `m7i-flex.large` (8 GB): Jenkins and image builds |
+| `aws_instance.app` | API VM `streetcode-dev`, `t3.small` (2 GB + swap): Jenkins and image builds |
 | `aws_security_group.app` | API VM: outbound only |
 | `aws_key_pair.admin` | SSH key for the admin user |
 

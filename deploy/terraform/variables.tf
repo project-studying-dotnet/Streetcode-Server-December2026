@@ -17,9 +17,9 @@ variable "ssh_public_key_path" {
 }
 
 variable "instance_type" {
-  description = "MS SQL + the API + image builds on the host: 8 GB. The account runs only free-tier-eligible types"
+  description = "Jenkins and image builds: 2 GB plus swap, a full build peaks at about 3 GB. The account runs only free-tier-eligible types"
   type        = string
-  default     = "m7i-flex.large"
+  default     = "t3.small"
 }
 
 variable "root_volume_gb" {

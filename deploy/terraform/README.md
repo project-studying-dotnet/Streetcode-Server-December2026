@@ -35,7 +35,8 @@ Manager.
 
 ```bash
 cd deploy/terraform
-terraform init
+cp backend.hcl.example backend.hcl   # set the bucket name
+terraform init -backend-config=backend.hcl
 terraform plan
 terraform apply
 ```
@@ -43,9 +44,10 @@ terraform apply
 `terraform output` prints the instance ID for `~/.ssh/config` (SSH through
 SSM).
 
-- **State is local** (`terraform.tfstate`, git-ignored) and lives with the
-  person who runs Terraform for staging. Moving it to an S3 backend is a
-  follow-up.
+- **State is in S3** with a DynamoDB lock. Both come from the
+  `streetcode-tfstate` CloudFormation stack (`deploy/bootstrap/tfstate.yaml`).
+- **The VM stops at 02:00 and starts at 09:00 Kyiv time** (`schedule.tf`).
+  Set `schedule_enabled = false` to pause the schedules.
 - **Run `plan` while the VM is running.** A stopped VM reports no public IP,
   and Terraform then proposes changes that are not real.
 - **The public IP is outbound only.** The default VPC has no NAT gateway, so

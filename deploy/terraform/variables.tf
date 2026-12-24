@@ -33,3 +33,27 @@ variable "ami_name_tag" {
   type        = string
   default     = "ol9u8-x86_64-aws-b294"
 }
+
+variable "schedule_enabled" {
+  description = "Start and stop the API VM on schedule. false keeps the schedules but pauses them"
+  type        = bool
+  default     = true
+}
+
+variable "schedule_timezone" {
+  description = "Time zone of the schedule: Kyiv time, summer time included"
+  type        = string
+  default     = "Europe/Kyiv"
+}
+
+variable "schedule_start_cron" {
+  description = "When the VM starts: every day at 09:00"
+  type        = string
+  default     = "cron(0 9 * * ? *)"
+}
+
+variable "schedule_stop_cron" {
+  description = "When the VM stops: every day at 02:00, no days off"
+  type        = string
+  default     = "cron(0 2 * * ? *)"
+}

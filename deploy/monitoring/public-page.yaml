@@ -1,0 +1,139 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: PUBLIC page (no authentication) with PNG graphs of the Streetcode CloudWatch dashboard
+
+# CloudWatch dashboard sharing needs Cognito, which the organisation's SCP denies.
+# Visitors get rendered images only: no AWS credentials reach the browser.
+# Delete the stack to take the page down.
+
+Parameters:
+  DashboardName:
+    Type: String
+    Default: Streetcode-staging
+
+Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: render-dashboard
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: cloudwatch:GetDashboard
+                Resource: !Sub arn:${AWS::Partition}:cloudwatch::${AWS::AccountId}:dashboard/${DashboardName}
+              # No resource-level permissions for this action
+              - Effect: Allow
+                Action: cloudwatch:GetMetricWidgetImage
+                Resource: "*"
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt LogGroup.Arn
+
+  LogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}
+      RetentionInDays: 7
+
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: !Ref AWS::StackName
+      Runtime: python3.13
+      Handler: index.handler
+      Role: !GetAtt Role.Arn
+      Timeout: 30
+      MemorySize: 256
+      LoggingConfig:
+        LogGroup: !Ref LogGroup
+      Environment:
+        Variables:
+          DASHBOARD_NAME: !Ref DashboardName
+      Code:
+        ZipFile: |
+          import base64, json, os, time
+          from concurrent.futures import ThreadPoolExecutor
+
+          import boto3
+
+          cw = boto3.client("cloudwatch")
+          TTL = 300  # every rendered metric is billed, so reuse the page
+          cache = {"at": 0, "page": ""}
+
+
+          def image(widget):
+              p = dict(widget["properties"], start="-PT3H", end="P0D",
+                       width=widget["width"] * 60, height=300)
+              png = cw.get_metric_widget_image(MetricWidget=json.dumps(p))
+              data = base64.b64encode(png["MetricWidgetImage"]).decode()
+              return '<img alt="" src="data:image/png;base64,%s">' % data
+
+
+          def render():
+              body = cw.get_dashboard(DashboardName=os.environ["DASHBOARD_NAME"])
+              widgets = [w for w in json.loads(body["DashboardBody"])["widgets"]
+                         if w["type"] == "metric"]
+              with ThreadPoolExecutor(8) as pool:
+                  images = "".join(pool.map(image, widgets))
+              return (
+                  '<!doctype html><html lang="en"><meta charset="utf-8">'
+                  '<meta name="viewport" content="width=device-width,initial-scale=1">'
+                  '<meta name="robots" content="noindex">'
+                  '<meta http-equiv="refresh" content="%d">'
+                  "<title>Streetcode staging metrics</title>"
+                  "<style>body{font-family:sans-serif;margin:16px}"
+                  "img{max-width:100%%;margin:4px;vertical-align:top}</style>"
+                  "<h1>Streetcode staging</h1>"
+                  "<p>Last 3 hours, UTC. Updated %s, refreshes every 5 minutes.</p>%s"
+              ) % (TTL, time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()), images)
+
+
+          def handler(event, context):
+              if event.get("rawPath", "/") != "/":
+                  return {"statusCode": 404, "body": "Not found"}
+              if time.time() - cache["at"] > TTL:
+                  cache.update(page=render(), at=time.time())
+              return {
+                  "statusCode": 200,
+                  "headers": {
+                      "content-type": "text/html; charset=utf-8",
+                      "cache-control": "public, max-age=%d" % TTL,
+                      "x-content-type-options": "nosniff",
+                      "referrer-policy": "no-referrer",
+                  },
+                  "body": cache["page"],
+              }
+
+  Url:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !GetAtt Function.Arn
+      AuthType: NONE
+
+  # A public function URL needs both permissions
+  UrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  InvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+Outputs:
+  PublicUrl:
+    Value: !GetAtt Url.FunctionUrl

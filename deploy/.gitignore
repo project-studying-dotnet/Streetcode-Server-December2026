@@ -3,6 +3,7 @@ terraform/.terraform/
 terraform/*.tfstate
 terraform/*.tfstate.*
 terraform/terraform.tfvars
+terraform/backend.hcl
 terraform/crash.log
 
 # Ansible: the host IP changes per launch; generated secrets never leave this machine

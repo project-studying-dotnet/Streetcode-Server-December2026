@@ -12,3 +12,8 @@ output "ssh" {
   description = "Port 22 is closed: log in through the SSM ProxyCommand"
   value       = "ssh streetcode-dev"
 }
+
+output "schedule" {
+  description = "When the API VM starts and stops"
+  value       = "start ${var.schedule_start_cron}, stop ${var.schedule_stop_cron}, ${var.schedule_timezone}${var.schedule_enabled ? "" : " (paused)"}"
+}

@@ -1,13 +1,15 @@
 # API VM (Jenkins) in CloudFormation (#87)
 
-`vm.yaml` describes resources that already exist and are still managed by
-`deploy/terraform`: the SSH key pair, the security group, the VM and the night
-stop/start schedule. The IAM role and instance profile `streetcode-jenkins`
-belong to the `streetcode-staging` stack.
+The stack `streetcode-vm` owns the SSH key pair, the security group, the VM, the
+schedule group, the scheduler role (imported) and the schedules
+`streetcode-vm-start` / `streetcode-vm-stop` (created). The IAM role and instance
+profile `streetcode-jenkins` belong to the `streetcode-staging` stack.
 
-**Not imported yet.** Do not create a stack from this template: it must take
-over the running resources through a CloudFormation import change set
-(`CAPABILITY_NAMED_IAM`), after a snapshot of the VM disk.
+`deploy/terraform` still holds the same resources and the old schedules
+`streetcode-start` / `streetcode-stop`. Never run `terraform destroy`.
+
+Update with a change set (`CAPABILITY_NAMED_IAM`), keeping previous parameter
+values: another `AdminPublicKey` string would replace the key pair.
 
 | Parameter | Value to use |
 |---|---|
@@ -17,3 +19,7 @@ over the running resources through a CloudFormation import change set
 Every resource has `DeletionPolicy: Retain`, so deleting the stack leaves it in
 AWS. Remove `deploy/terraform` only after the import is checked for drift and a
 Jenkins build passes.
+
+Known drift after the import: tags and the role description keep their old
+values until those properties change in the template. Drift detection reports
+both schedules as `DELETED`: it looks them up outside their group.

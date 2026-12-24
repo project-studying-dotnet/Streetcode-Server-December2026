@@ -138,7 +138,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      Name: streetcode-start
+      Name: streetcode-vm-start
       GroupName: !Ref ScheduleGroup
       Description: Start the staging VM every morning
       State: ENABLED
@@ -159,7 +159,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
-      Name: streetcode-stop
+      Name: streetcode-vm-stop
       GroupName: !Ref ScheduleGroup
       Description: Stop the staging VM every night
       State: ENABLED

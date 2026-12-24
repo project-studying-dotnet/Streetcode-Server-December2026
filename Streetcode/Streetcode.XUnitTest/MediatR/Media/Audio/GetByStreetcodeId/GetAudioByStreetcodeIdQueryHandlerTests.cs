@@ -12,6 +12,8 @@ using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Repositories.Interfaces.Base;
 using Streetcode.DAL.Repositories.Interfaces.Streetcode;
 using Xunit;
+using Microsoft.EntityFrameworkCore;
+using Streetcode.DAL.Persistence;
 using AudioEntity = Streetcode.DAL.Entities.Media.Audio;
 
 namespace Streetcode.XUnitTest.MediatR.Media.Audio.GetByStreetcodeId;
@@ -126,7 +128,12 @@ public class GetAudioByStreetcodeIdQueryHandlerTests
         matches(new StreetcodeContent { Id = StreetcodeId }).Should().BeTrue();
         matches(new StreetcodeContent { Id = StreetcodeId + 1 }).Should().BeFalse();
 
-        capturedInclude.Should().NotBeNull();
+        var options = new DbContextOptionsBuilder<StreetcodeDbContext>()
+            .UseSqlServer("Server=unused")
+            .Options;
+        using var context = new StreetcodeDbContext(options);
+        var queryWithInclude = capturedInclude!(context.Streetcodes);
+        queryWithInclude.Expression.ToString().Should().Contain("Include(s => s.Audio)");
     }
 
     private void SetupGetFirstOrDefaultAsync(StreetcodeContent? streetcode)

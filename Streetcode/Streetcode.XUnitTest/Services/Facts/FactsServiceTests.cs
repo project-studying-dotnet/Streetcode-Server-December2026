@@ -9,6 +9,8 @@ using Streetcode.BLL.Enums;
 using Streetcode.BLL.Mapping.Media.Images;
 using Streetcode.BLL.Mapping.Streetcode.TextContent;
 using Streetcode.BLL.Services.Facts;
+using Repositories.Interfaces;
+using Streetcode.DAL.Entities.Partners;
 using Streetcode.DAL.Entities.Media.Images;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Repositories.Interfaces.Base;
@@ -26,6 +28,8 @@ public class FactsServiceTests
     private readonly List<FactEntity> _savedFacts = new();
     private readonly Mock<IImageDetailsRepository> _imageDetailsRepositoryMock = new();
     private readonly List<ImageDetails> _savedImageDetails = new();
+    private readonly Mock<IImageRepository> _imageRepositoryMock = new();
+    private readonly List<Image> _savedImages = new();
     private readonly FactsService _service;
 
     public FactsServiceTests()
@@ -54,6 +58,22 @@ public class FactsServiceTests
                     Expression<Func<ImageDetails, bool>> predicate,
                     Func<IQueryable<ImageDetails>, IIncludableQueryable<ImageDetails, object>> _) =>
                 _savedImageDetails.Where(predicate.Compile()).ToList());
+        _repositoryWrapperMock
+            .Setup(wrapper => wrapper.ImageRepository)
+            .Returns(_imageRepositoryMock.Object);
+
+        _imageRepositoryMock
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<Image, bool>>>(),
+                It.IsAny<Func<IQueryable<Image>, IIncludableQueryable<Image, object>>>()))
+            .ReturnsAsync((
+                    Expression<Func<Image, bool>> predicate,
+                    Func<IQueryable<Image>, IIncludableQueryable<Image, object>> _) =>
+                _savedImages.Where(predicate.Compile()).ToList());
+
+        _imageRepositoryMock
+            .Setup(repository => repository.DeleteRange(It.IsAny<IEnumerable<Image>>()))
+            .Callback((IEnumerable<Image> images) => _savedImages.RemoveAll(image => images.Contains(image)));
 
         var mapper = new MapperConfiguration(config =>
         {
@@ -227,6 +247,84 @@ public class FactsServiceTests
 
         // Assert
         _imageDetailsRepositoryMock.Verify(repository => repository.Create(It.IsAny<ImageDetails>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task ApplyChangesAsync_DeletedFact_DeletesFactAndItsImage()
+    {
+        // Arrange
+        var savedFact = SaveFactWithImage();
+        var factDto = CreateFactDto(ModelState.Deleted);
+        factDto.Id = savedFact.Id;
+
+        // Act
+        var result = await _service.ApplyChangesAsync(new StreetcodeContent { Id = 1 }, new[] { factDto });
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+        _factRepositoryMock.Verify(repository => repository.Delete(savedFact), Times.Once);
+        _savedImages.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ApplyChangesAsync_ImageIsUsedByPartner_KeepsImage()
+    {
+        // Arrange
+        var savedFact = SaveFactWithImage();
+        savedFact.Image!.Partner = new Partner();
+        var factDto = CreateFactDto(ModelState.Deleted);
+        factDto.Id = savedFact.Id;
+
+        // Act
+        await _service.ApplyChangesAsync(new StreetcodeContent { Id = 1 }, new[] { factDto });
+
+        // Assert
+        _factRepositoryMock.Verify(repository => repository.Delete(savedFact), Times.Once);
+        _savedImages.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ApplyChangesAsync_ImageIsUsedByAnotherFactInForm_KeepsImage()
+    {
+        // Arrange
+        var savedFact = SaveFactWithImage();
+        var deletedFact = CreateFactDto(ModelState.Deleted);
+        deletedFact.Id = savedFact.Id;
+        var createdFact = CreateFactDto(ModelState.Created);
+
+        // Act
+        await _service.ApplyChangesAsync(new StreetcodeContent { Id = 1 }, new[] { deletedFact, createdFact });
+
+        // Assert
+        _savedImages.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task ApplyChangesAsync_DeletedFactOfAnotherStreetcode_ReturnsError()
+    {
+        // Arrange
+        var savedFact = SaveFactWithImage();
+        var factDto = CreateFactDto(ModelState.Deleted);
+        factDto.Id = savedFact.Id;
+
+        // Act
+        var result = await _service.ApplyChangesAsync(new StreetcodeContent { Id = 2 }, new[] { factDto });
+
+        // Assert
+        result.IsFailed.Should().BeTrue();
+        _factRepositoryMock.Verify(repository => repository.Delete(It.IsAny<FactEntity>()), Times.Never);
+        _savedImages.Should().ContainSingle();
+    }
+
+    private FactEntity SaveFactWithImage()
+    {
+        var image = new Image { Id = 10 };
+        var fact = new FactEntity { Id = 5, StreetcodeId = 1, ImageId = 10, Image = image };
+        image.Facts.Add(fact);
+        _savedImages.Add(image);
+        _savedFacts.Add(fact);
+
+        return fact;
     }
 
     private static FactUpdateCreateDto CreateFactDto(ModelState modelState)

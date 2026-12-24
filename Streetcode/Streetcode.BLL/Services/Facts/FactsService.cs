@@ -35,6 +35,7 @@ namespace Streetcode.BLL.Services.Facts
                         break;
 
                     case ModelState.Updated:
+                    case ModelState.Deleted:
                         var savedFact = savedFacts.FirstOrDefault(fact => fact.Id == factDto.Id);
 
                         if (savedFact is null)
@@ -42,12 +43,21 @@ namespace Streetcode.BLL.Services.Facts
                             return Result.Fail($"Cannot find a fact with id: {factDto.Id} in this streetcode");
                         }
 
-                        UpdateFact(savedFact, factDto);
+                        if (factDto.ModelState == ModelState.Deleted)
+                        {
+                            _repositoryWrapper.FactRepository.Delete(savedFact);
+                        }
+                        else
+                        {
+                            UpdateFact(savedFact, factDto);
+                        }
+
                         break;
                 }
             }
 
             await SaveCaptionsAsync(facts);
+            await DeleteUnusedImagesAsync(facts, savedFacts);
             return Result.Ok();
         }
 
@@ -103,6 +113,43 @@ namespace Streetcode.BLL.Services.Facts
                     _repositoryWrapper.ImageDetailsRepository.Update(details);
                 }
             }
+        }
+
+        private async Task DeleteUnusedImagesAsync(IReadOnlyCollection<FactUpdateCreateDto> facts, IEnumerable<Fact> savedFacts)
+        {
+            var deletedFactIds = facts
+                .Where(fact => fact.ModelState == ModelState.Deleted)
+                .Select(fact => fact.Id)
+                .ToList();
+
+            var imageIdsInForm = facts
+                .Where(fact => fact.ModelState != ModelState.Deleted)
+                .Select(fact => fact.ImageId)
+                .ToList();
+
+            var imageIds = savedFacts
+                .Where(fact => deletedFactIds.Contains(fact.Id)
+                               && fact.ImageId is not null
+                               && !imageIdsInForm.Contains(fact.ImageId))
+                .Select(fact => fact.ImageId)
+                .ToList();
+
+            if (imageIds.Count == 0)
+            {
+                return;
+            }
+
+            var unusedImages = await _repositoryWrapper.ImageRepository
+                .GetAllAsync(image => imageIds.Contains(image.Id)
+                                      && image.Facts.All(fact => deletedFactIds.Contains(fact.Id))
+                                      && !image.Streetcodes.Any()
+                                      && !image.SourceLinkCategories.Any()
+                                      && image.Art == null
+                                      && image.Partner == null
+                                      && image.News == null
+                                      && image.TeamMember == null);
+
+            _repositoryWrapper.ImageRepository.DeleteRange(unusedImages);
         }
     }
 }

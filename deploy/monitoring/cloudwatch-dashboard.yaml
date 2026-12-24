@@ -1,0 +1,99 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: CloudWatch dashboard for Streetcode staging (EC2, ALB, RDS, EFS)
+
+# Built-in AWS metrics only, no agent: memory and disk usage of the VMs are not collected.
+# The IDs change when a resource is recreated; see README.md in this folder.
+
+Parameters:
+  DashboardName:
+    Type: String
+    Default: Streetcode-staging
+  AutoScalingGroupName:
+    Type: String
+  JenkinsInstanceId:
+    Type: AWS::EC2::Instance::Id
+  LoadBalancer:
+    Type: String
+    Description: The app/name/id part of the load balancer ARN
+  TargetGroup:
+    Type: String
+    Description: The targetgroup/name/id part of the target group ARN
+  DBInstanceIdentifier:
+    Type: String
+  FileSystemId:
+    Type: String
+
+Resources:
+  Dashboard:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Ref DashboardName
+      DashboardBody: !Sub |
+        {"widgets": [
+          {"type": "text", "x": 0, "y": 0, "width": 24, "height": 1,
+           "properties": {"markdown": "## Streetcode staging: application nodes, Jenkins VM, load balancer, database, uploads"}},
+
+          {"type": "metric", "x": 0, "y": 1, "width": 8, "height": 6,
+           "properties": {"title": "EC2 CPU, %", "region": "${AWS::Region}", "period": 300, "stat": "Average", "metrics": [
+             ["AWS/EC2", "CPUUtilization", "AutoScalingGroupName", "${AutoScalingGroupName}", {"label": "app nodes avg"}],
+             ["...", {"stat": "Maximum", "label": "app nodes max"}],
+             ["AWS/EC2", "CPUUtilization", "InstanceId", "${JenkinsInstanceId}", {"label": "Jenkins"}]]}},
+          {"type": "metric", "x": 8, "y": 1, "width": 8, "height": 6,
+           "properties": {"title": "EC2 CPU credit balance", "region": "${AWS::Region}", "period": 300, "stat": "Minimum", "metrics": [
+             ["AWS/EC2", "CPUCreditBalance", "AutoScalingGroupName", "${AutoScalingGroupName}", {"label": "app nodes"}],
+             ["AWS/EC2", "CPUCreditBalance", "InstanceId", "${JenkinsInstanceId}", {"label": "Jenkins"}]]}},
+          {"type": "metric", "x": 16, "y": 1, "width": 8, "height": 6,
+           "properties": {"title": "EC2 failed status checks", "region": "${AWS::Region}", "period": 300, "stat": "Maximum", "metrics": [
+             ["AWS/EC2", "StatusCheckFailed", "AutoScalingGroupName", "${AutoScalingGroupName}", {"label": "app nodes"}],
+             ["AWS/EC2", "StatusCheckFailed", "InstanceId", "${JenkinsInstanceId}", {"label": "Jenkins"}]]}},
+
+          {"type": "metric", "x": 0, "y": 7, "width": 12, "height": 6,
+           "properties": {"title": "EC2 network, bytes", "region": "${AWS::Region}", "period": 300, "stat": "Sum", "metrics": [
+             ["AWS/EC2", "NetworkIn", "AutoScalingGroupName", "${AutoScalingGroupName}", {"label": "app in"}],
+             ["AWS/EC2", "NetworkOut", "AutoScalingGroupName", "${AutoScalingGroupName}", {"label": "app out"}],
+             ["AWS/EC2", "NetworkIn", "InstanceId", "${JenkinsInstanceId}", {"label": "Jenkins in"}],
+             ["AWS/EC2", "NetworkOut", "InstanceId", "${JenkinsInstanceId}", {"label": "Jenkins out"}]]}},
+          {"type": "metric", "x": 12, "y": 7, "width": 12, "height": 6,
+           "properties": {"title": "ALB requests and responses", "region": "${AWS::Region}", "period": 300, "stat": "Sum", "metrics": [
+             ["AWS/ApplicationELB", "RequestCount", "LoadBalancer", "${LoadBalancer}", {"label": "requests"}],
+             [".", "HTTPCode_Target_2XX_Count", ".", ".", {"label": "2xx"}],
+             [".", "HTTPCode_Target_4XX_Count", ".", ".", {"label": "4xx"}],
+             [".", "HTTPCode_Target_5XX_Count", ".", ".", {"label": "5xx from app"}],
+             [".", "HTTPCode_ELB_5XX_Count", ".", ".", {"label": "5xx from ALB"}]]}},
+
+          {"type": "metric", "x": 0, "y": 13, "width": 12, "height": 6,
+           "properties": {"title": "ALB target response time, s", "region": "${AWS::Region}", "period": 300, "metrics": [
+             ["AWS/ApplicationELB", "TargetResponseTime", "LoadBalancer", "${LoadBalancer}", {"stat": "p50", "label": "p50"}],
+             ["...", {"stat": "p95", "label": "p95"}]]}},
+          {"type": "metric", "x": 12, "y": 13, "width": 12, "height": 6,
+           "properties": {"title": "ALB targets", "region": "${AWS::Region}", "period": 300, "metrics": [
+             ["AWS/ApplicationELB", "HealthyHostCount", "TargetGroup", "${TargetGroup}", "LoadBalancer", "${LoadBalancer}", {"stat": "Minimum", "label": "healthy"}],
+             [".", "UnHealthyHostCount", ".", ".", ".", ".", {"stat": "Maximum", "label": "unhealthy"}]]}},
+
+          {"type": "metric", "x": 0, "y": 19, "width": 8, "height": 6,
+           "properties": {"title": "RDS CPU, % and connections", "region": "${AWS::Region}", "period": 300, "stat": "Average", "metrics": [
+             ["AWS/RDS", "CPUUtilization", "DBInstanceIdentifier", "${DBInstanceIdentifier}", {"label": "CPU %"}],
+             [".", "DatabaseConnections", ".", ".", {"label": "connections", "yAxis": "right"}]]}},
+          {"type": "metric", "x": 8, "y": 19, "width": 8, "height": 6,
+           "properties": {"title": "RDS free memory and storage", "region": "${AWS::Region}", "period": 300, "stat": "Minimum", "metrics": [
+             ["AWS/RDS", "FreeableMemory", "DBInstanceIdentifier", "${DBInstanceIdentifier}", {"label": "memory"}],
+             [".", "FreeStorageSpace", ".", ".", {"label": "storage", "yAxis": "right"}]]}},
+          {"type": "metric", "x": 16, "y": 19, "width": 8, "height": 6,
+           "properties": {"title": "RDS latency, s", "region": "${AWS::Region}", "period": 300, "stat": "Average", "metrics": [
+             ["AWS/RDS", "ReadLatency", "DBInstanceIdentifier", "${DBInstanceIdentifier}", {"label": "read"}],
+             [".", "WriteLatency", ".", ".", {"label": "write"}]]}},
+
+          {"type": "metric", "x": 0, "y": 25, "width": 8, "height": 6,
+           "properties": {"title": "EFS total I/O, bytes", "region": "${AWS::Region}", "period": 300, "stat": "Sum", "metrics": [
+             ["AWS/EFS", "TotalIOBytes", "FileSystemId", "${FileSystemId}"]]}},
+          {"type": "metric", "x": 8, "y": 25, "width": 8, "height": 6,
+           "properties": {"title": "EFS client connections", "region": "${AWS::Region}", "period": 300, "stat": "Sum", "metrics": [
+             ["AWS/EFS", "ClientConnections", "FileSystemId", "${FileSystemId}"]]}},
+          {"type": "metric", "x": 16, "y": 25, "width": 8, "height": 6,
+           "properties": {"title": "EFS I/O limit used, %", "region": "${AWS::Region}", "period": 300, "stat": "Maximum", "metrics": [
+             ["AWS/EFS", "PercentIOLimit", "FileSystemId", "${FileSystemId}"]]}}
+        ]}
+
+Outputs:
+  DashboardUrl:
+    Value: !Sub https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards/dashboard/${DashboardName}

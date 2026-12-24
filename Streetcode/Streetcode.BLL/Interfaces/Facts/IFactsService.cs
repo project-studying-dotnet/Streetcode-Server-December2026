@@ -6,6 +6,6 @@ namespace Streetcode.BLL.Interfaces.Facts
 {
     public interface IFactsService
     {
-        Task<Result> ApplyChangesAsync(StreetcodeContent streetcode, IEnumerable<FactUpdateCreateDto> facts);
+        Task<Result> ApplyChangesAsync(StreetcodeContent streetcode, IReadOnlyCollection<FactUpdateCreateDto> facts);
     }
 }

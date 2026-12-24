@@ -9,8 +9,10 @@ using Streetcode.BLL.Enums;
 using Streetcode.BLL.Mapping.Media.Images;
 using Streetcode.BLL.Mapping.Streetcode.TextContent;
 using Streetcode.BLL.Services.Facts;
+using Streetcode.DAL.Entities.Media.Images;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Repositories.Interfaces.Media.Images;
 using Streetcode.DAL.Repositories.Interfaces.Streetcode.TextContent;
 using Xunit;
 using FactEntity = Streetcode.DAL.Entities.Streetcode.TextContent.Fact;
@@ -22,6 +24,8 @@ public class FactsServiceTests
     private readonly Mock<IRepositoryWrapper> _repositoryWrapperMock = new();
     private readonly Mock<IFactRepository> _factRepositoryMock = new();
     private readonly List<FactEntity> _savedFacts = new();
+    private readonly Mock<IImageDetailsRepository> _imageDetailsRepositoryMock = new();
+    private readonly List<ImageDetails> _savedImageDetails = new();
     private readonly FactsService _service;
 
     public FactsServiceTests()
@@ -38,6 +42,18 @@ public class FactsServiceTests
                     Expression<Func<FactEntity, bool>> predicate,
                     Func<IQueryable<FactEntity>, IIncludableQueryable<FactEntity, object>> _) =>
                 _savedFacts.Where(predicate.Compile()).ToList());
+        _repositoryWrapperMock
+            .Setup(wrapper => wrapper.ImageDetailsRepository)
+            .Returns(_imageDetailsRepositoryMock.Object);
+
+        _imageDetailsRepositoryMock
+            .Setup(repository => repository.GetAllAsync(
+                It.IsAny<Expression<Func<ImageDetails, bool>>>(),
+                It.IsAny<Func<IQueryable<ImageDetails>, IIncludableQueryable<ImageDetails, object>>>()))
+            .ReturnsAsync((
+                    Expression<Func<ImageDetails, bool>> predicate,
+                    Func<IQueryable<ImageDetails>, IIncludableQueryable<ImageDetails, object>> _) =>
+                _savedImageDetails.Where(predicate.Compile()).ToList());
 
         var mapper = new MapperConfiguration(config =>
         {
@@ -141,6 +157,76 @@ public class FactsServiceTests
         result.Errors.Should().ContainSingle()
             .Which.Message.Should().Be("Cannot find a fact with id: 5 in this streetcode");
         _factRepositoryMock.Verify(repository => repository.Update(It.IsAny<FactEntity>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ApplyChangesAsync_ImageHasNoCaption_CreatesIt()
+    {
+        // Arrange
+        var factDto = CreateFactDto(ModelState.Created);
+        factDto.ImageDescription = "Caption";
+
+        // Act
+        await _service.ApplyChangesAsync(new StreetcodeContent(), new[] { factDto });
+
+        // Assert
+        _imageDetailsRepositoryMock.Verify(
+            repository => repository.Create(It.Is<ImageDetails>(details =>
+                details.ImageId == 10 && details.Alt == "Caption")),
+            Times.Once);
+    }
+
+    [Theory]
+    [InlineData("New caption")]
+    [InlineData("")]
+    public async Task ApplyChangesAsync_ImageHasCaption_ChangesIt(string caption)
+    {
+        // Arrange
+        var savedDetails = new ImageDetails { Id = 3, ImageId = 10, Alt = "Old" };
+        _savedImageDetails.Add(savedDetails);
+        var factDto = CreateFactDto(ModelState.Created);
+        factDto.ImageDescription = caption;
+
+        // Act
+        await _service.ApplyChangesAsync(new StreetcodeContent(), new[] { factDto });
+
+        // Assert
+        savedDetails.Alt.Should().Be(caption);
+        _imageDetailsRepositoryMock.Verify(repository => repository.Update(savedDetails), Times.Once);
+        _imageDetailsRepositoryMock.Verify(repository => repository.Create(It.IsAny<ImageDetails>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ApplyChangesAsync_CaptionIsNull_KeepsSavedCaption()
+    {
+        // Arrange
+        var savedDetails = new ImageDetails { Id = 3, ImageId = 10, Alt = "Old" };
+        _savedImageDetails.Add(savedDetails);
+        var factDto = CreateFactDto(ModelState.Created);
+        factDto.ImageDescription = null;
+
+        // Act
+        await _service.ApplyChangesAsync(new StreetcodeContent(), new[] { factDto });
+
+        // Assert
+        savedDetails.Alt.Should().Be("Old");
+        _imageDetailsRepositoryMock.Verify(repository => repository.Update(It.IsAny<ImageDetails>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ApplyChangesAsync_TwoFactsWithSameImage_CreatesOneCaption()
+    {
+        // Arrange
+        var firstFact = CreateFactDto(ModelState.Created);
+        firstFact.ImageDescription = "Caption";
+        var secondFact = CreateFactDto(ModelState.Created);
+        secondFact.ImageDescription = "Caption";
+
+        // Act
+        await _service.ApplyChangesAsync(new StreetcodeContent(), new[] { firstFact, secondFact });
+
+        // Assert
+        _imageDetailsRepositoryMock.Verify(repository => repository.Create(It.IsAny<ImageDetails>()), Times.Once);
     }
 
     private static FactUpdateCreateDto CreateFactDto(ModelState modelState)

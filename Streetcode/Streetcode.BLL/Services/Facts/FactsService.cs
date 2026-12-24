@@ -3,6 +3,7 @@ using FluentResults;
 using Streetcode.BLL.DTO.Streetcode.TextContent.Fact;
 using Streetcode.BLL.Enums;
 using Streetcode.BLL.Interfaces.Facts;
+using Streetcode.DAL.Entities.Media.Images;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Entities.Streetcode.TextContent;
 using Streetcode.DAL.Repositories.Interfaces.Base;
@@ -20,7 +21,7 @@ namespace Streetcode.BLL.Services.Facts
             _mapper = mapper;
         }
 
-        public async Task<Result> ApplyChangesAsync(StreetcodeContent streetcode, IEnumerable<FactUpdateCreateDto> facts)
+        public async Task<Result> ApplyChangesAsync(StreetcodeContent streetcode, IReadOnlyCollection<FactUpdateCreateDto> facts)
         {
             var savedFacts = await _repositoryWrapper.FactRepository
                 .GetAllAsync(fact => fact.StreetcodeId == streetcode.Id);
@@ -46,6 +47,7 @@ namespace Streetcode.BLL.Services.Facts
                 }
             }
 
+            await SaveCaptionsAsync(facts);
             return Result.Ok();
         }
 
@@ -63,6 +65,44 @@ namespace Streetcode.BLL.Services.Facts
             savedFact.Image = null;
 
             _repositoryWrapper.FactRepository.Update(savedFact);
+        }
+
+        private async Task SaveCaptionsAsync(IReadOnlyCollection<FactUpdateCreateDto> facts)
+        {
+            var factsWithCaption = facts
+                .Where(fact => fact.ModelState != ModelState.Deleted
+                               && fact.ImageId is not null
+                               && fact.ImageDescription is not null)
+                .DistinctBy(fact => fact.ImageId)
+                .ToList();
+
+            if (factsWithCaption.Count == 0)
+            {
+                return;
+            }
+
+            var imageIds = factsWithCaption.Select(fact => fact.ImageId).ToList();
+            var savedDetails = await _repositoryWrapper.ImageDetailsRepository
+                .GetAllAsync(details => imageIds.Contains(details.ImageId));
+
+            foreach (var fact in factsWithCaption)
+            {
+                var details = savedDetails.FirstOrDefault(details => details.ImageId == fact.ImageId);
+
+                if (details is null)
+                {
+                    _repositoryWrapper.ImageDetailsRepository.Create(new ImageDetails
+                    {
+                        ImageId = fact.ImageId!.Value,
+                        Alt = fact.ImageDescription,
+                    });
+                }
+                else
+                {
+                    details.Alt = fact.ImageDescription;
+                    _repositoryWrapper.ImageDetailsRepository.Update(details);
+                }
+            }
         }
     }
 }

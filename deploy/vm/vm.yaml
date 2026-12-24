@@ -1,0 +1,176 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Streetcode: the API VM that runs Jenkins (#87). The resources already exist
+  and are imported into this stack, not created.
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: The default VPC of the region
+  AdminPublicKey:
+    Type: String
+    Description: Public half of the SSH key pair streetcode-admin
+  AmiId:
+    Type: AWS::EC2::Image::Id
+    Description: The imported Oracle Linux 9 image. Another value replaces the VM
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: Subnet of the VM. Another value replaces the VM
+
+Resources:
+  # Tags of a key pair cannot change without replacing it: keep them as they are
+  AdminKeyPair:
+    Type: AWS::EC2::KeyPair
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      KeyName: streetcode-admin
+      KeyType: ed25519
+      PublicKeyMaterial: !Ref AdminPublicKey
+      Tags:
+        - Key: Project
+          Value: streetcode
+        - Key: Issue
+          Value: "36"
+        - Key: ManagedBy
+          Value: terraform
+
+  # No inbound rules: admins connect through SSM Session Manager
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      GroupName: streetcode-app
+      # Changing the description replaces the group: it keeps the original text
+      GroupDescription: "Streetcode dev stand: SSH and HTTP from allowed IPs only, MS SQL never exposed"
+      VpcId: !Ref VpcId
+      SecurityGroupEgress:
+        - Description: "Outbound: packages, container images, git"
+          IpProtocol: "-1"
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Project
+          Value: streetcode
+        - Key: ManagedBy
+          Value: cloudformation
+
+  # Jenkins history lives on the root disk: the VM must never be replaced
+  AppInstance:
+    Type: AWS::EC2::Instance
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: t3.small
+      KeyName: !Ref AdminKeyPair
+      SubnetId: !Ref SubnetId
+      SecurityGroupIds:
+        - !GetAtt AppSecurityGroup.GroupId
+      # The role and the profile belong to the streetcode-staging stack
+      IamInstanceProfile: streetcode-jenkins
+      CreditSpecification:
+        CPUCredits: unlimited
+      # IMDSv2 only; hop limit 1 keeps containers away from instance credentials
+      MetadataOptions:
+        HttpEndpoint: enabled
+        HttpTokens: required
+        HttpPutResponseHopLimit: 1
+      BlockDeviceMappings:
+        - DeviceName: /dev/sda1
+          Ebs:
+            VolumeType: gp3
+            VolumeSize: 40
+            Encrypted: true
+            DeleteOnTermination: true
+      Tags:
+        - Key: Name
+          Value: streetcode-dev
+        - Key: Project
+          Value: streetcode
+        - Key: ManagedBy
+          Value: cloudformation
+
+  # The VM runs 09:00-02:00 Kyiv time. RDS is not stopped by these schedules.
+  ScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: streetcode-env
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      RoleName: streetcode-env-scheduler
+      Description: "EventBridge Scheduler: stop and start the Streetcode staging VM"
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+              # Scheduler sends the ARN of the group, not of the schedule
+              ArnEquals:
+                aws:SourceArn: !GetAtt ScheduleGroup.Arn
+      Policies:
+        - PolicyName: stop-start-staging-vms
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [ec2:StartInstances, ec2:StopInstances]
+                Resource: !Sub arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:instance/${AppInstance}
+      Tags:
+        - Key: Project
+          Value: streetcode
+        - Key: ManagedBy
+          Value: cloudformation
+
+  StartSchedule:
+    Type: AWS::Scheduler::Schedule
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: streetcode-start
+      GroupName: !Ref ScheduleGroup
+      Description: Start the staging VM every morning
+      State: ENABLED
+      ScheduleExpression: "cron(0 9 * * ? *)"
+      ScheduleExpressionTimezone: Europe/Kyiv
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !Sub arn:${AWS::Partition}:scheduler:::aws-sdk:ec2:startInstances
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: !Sub '{"InstanceIds":["${AppInstance}"]}'
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 3600
+          MaximumRetryAttempts: 5
+
+  StopSchedule:
+    Type: AWS::Scheduler::Schedule
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: streetcode-stop
+      GroupName: !Ref ScheduleGroup
+      Description: Stop the staging VM every night
+      State: ENABLED
+      ScheduleExpression: "cron(0 2 * * ? *)"
+      ScheduleExpressionTimezone: Europe/Kyiv
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !Sub arn:${AWS::Partition}:scheduler:::aws-sdk:ec2:stopInstances
+        RoleArn: !GetAtt SchedulerRole.Arn
+        Input: !Sub '{"InstanceIds":["${AppInstance}"]}'
+        RetryPolicy:
+          MaximumEventAgeInSeconds: 3600
+          MaximumRetryAttempts: 5

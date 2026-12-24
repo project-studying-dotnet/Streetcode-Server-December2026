@@ -56,8 +56,10 @@ Resources:
           Value: cloudformation
 
   # Jenkins history lives on the root disk: the VM must never be replaced
+  # NOSONAR below: the public IP is for outbound traffic only, the security group
+  # has no inbound rules. Adding NetworkInterfaces would replace the VM.
   AppInstance:
-    Type: AWS::EC2::Instance
+    Type: AWS::EC2::Instance # NOSONAR
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:

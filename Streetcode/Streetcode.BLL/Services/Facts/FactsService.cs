@@ -115,7 +115,7 @@ namespace Streetcode.BLL.Services.Facts
 
                 if (details is null)
                 {
-                    _repositoryWrapper.ImageDetailsRepository.Create(new ImageDetails
+                    await _repositoryWrapper.ImageDetailsRepository.CreateAsync(new ImageDetails
                     {
                         ImageId = fact.ImageId!.Value,
                         Alt = fact.ImageDescription,

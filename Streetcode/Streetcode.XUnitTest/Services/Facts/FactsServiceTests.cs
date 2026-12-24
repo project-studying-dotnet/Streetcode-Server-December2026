@@ -195,7 +195,7 @@ public class FactsServiceTests
 
         // Assert
         _imageDetailsRepositoryMock.Verify(
-            repository => repository.Create(It.Is<ImageDetails>(details =>
+            repository => repository.CreateAsync(It.Is<ImageDetails>(details =>
                 details.ImageId == 10 && details.Alt == "Caption")),
             Times.Once);
     }
@@ -217,7 +217,7 @@ public class FactsServiceTests
         // Assert
         savedDetails.Alt.Should().Be(caption);
         _imageDetailsRepositoryMock.Verify(repository => repository.Update(savedDetails), Times.Once);
-        _imageDetailsRepositoryMock.Verify(repository => repository.Create(It.IsAny<ImageDetails>()), Times.Never);
+        _imageDetailsRepositoryMock.Verify(repository => repository.CreateAsync(It.IsAny<ImageDetails>()), Times.Never);
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public class FactsServiceTests
         await _service.ApplyChangesAsync(new StreetcodeContent(), new[] { firstFact, secondFact });
 
         // Assert
-        _imageDetailsRepositoryMock.Verify(repository => repository.Create(It.IsAny<ImageDetails>()), Times.Once);
+        _imageDetailsRepositoryMock.Verify(repository => repository.CreateAsync(It.IsAny<ImageDetails>()), Times.Once);
     }
 
     [Fact]

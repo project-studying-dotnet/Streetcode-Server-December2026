@@ -4,3 +4,4 @@ config:
     tags:
       Project: streetcode
       ManagedBy: pulumi
+encryptionsalt: v1:32Xi/mL2JVWIV+so8jxs4A==:v1:SpIQZnBbkCHpdlCR:xQWnm092lBH0dPKRaoYr/Vw2kXQ7Nw==

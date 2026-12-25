@@ -1,0 +1,6 @@
+config:
+  aws:region: eu-north-1
+  aws:defaultTags:
+    tags:
+      Project: streetcode
+      ManagedBy: pulumi

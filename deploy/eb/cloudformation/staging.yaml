@@ -6,7 +6,7 @@ Description: >-
   behind an Application Load Balancer with an ACM certificate, images in ECR,
   uploads on EFS, secrets from SSM Parameter Store, and the Jenkins role that
   deploys to it. The database is RDS for SQL Server; the VM of
-  deploy/terraform runs Jenkins only.
+  deploy/vm runs Jenkins only.
 
 #   internet -> Route 53 (dns.yaml) -> ALB, TLS, every AZ of the VPC
 #            -> EB instances, MinInstances..MaxInstances

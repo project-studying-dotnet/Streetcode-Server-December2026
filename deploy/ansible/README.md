@@ -1,6 +1,6 @@
 # Staging configuration (Ansible)
 
-Configures the VM that `deploy/terraform` creates (#36): the host and Jenkins.
+Configures the VM of the `streetcode-vm` stack (`deploy/vm`): the host and Jenkins.
 The application runs on Elastic Beanstalk (`deploy/eb`) with RDS. Everything runs from your machine over SSM; the VM has no inbound SSH
 port.
 
@@ -11,15 +11,18 @@ port.
 
 ## Before the first run
 
-- The VM from `deploy/terraform` is running.
+- The VM `streetcode-dev` is running.
 - AWS CLI v2 with the
   [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html)
   and a profile named `streetcode`.
 - Ansible core 2.15+.
-- The SSH key pair `~/.ssh/streetcode_aws` that Terraform put on the VM.
+- The SSH key pair `~/.ssh/streetcode_aws` whose public half is on the VM.
 
-Add this entry to `~/.ssh/config`, with `HostName` set to
-`terraform output instance_id`:
+Add this entry to `~/.ssh/config`, with `HostName` set to the instance ID:
+
+```bash
+aws cloudformation describe-stack-resource --stack-name streetcode-vm --logical-resource-id AppInstance --query StackResourceDetail.PhysicalResourceId --output text --profile streetcode --region eu-north-1
+```
 
 ```text
 Host streetcode-dev

@@ -152,21 +152,6 @@ deploy/eb/jenkins-deploy.sh streetcode-api:local streetcode-web:local 1-$(git re
   and no `SqlException`
 - Hook and container logs: CloudWatch `/aws/elasticbeanstalk/<prefix>-staging/*` (7 days)
 
-## Moving over from a test copy
-
-The stack was first built and tested as a Terraform copy with the prefix
-`streetcode-test`. Names and SSM paths differ, so both can exist, except
-for three things there is only one of:
-
-1. **The domain.** One subdomain is delegated to one Route 53 zone. Either
-   give the team stack another subdomain, or destroy the test copy first and
-   replace the `NS` records in the parent zone with the ones of `<prefix>-dns`.
-2. **The instance profile on the API VM.** An instance has one profile;
-   `jenkins-profile.sh attach` refuses to replace a foreign one. Detach the
-   test profile first.
-3. **The Jenkins job.** It follows one repository and branch
-   (`deploy/ansible/roles/jenkins/templates/casc.yaml.j2`).
-
 ## Switching on and off
 
 | Parameter | Effect |

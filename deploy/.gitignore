@@ -1,4 +1,5 @@
-# Terraform: state holds resource IDs and IPs; tfvars holds your IP
+# Terraform was removed in #87. Older checkouts still hold these local files:
+# keep them out of git
 terraform/.terraform/
 terraform/*.tfstate
 terraform/*.tfstate.*

@@ -1,7 +1,7 @@
 # Copy to inventory.ini (git-ignored).
 # Port 22 is closed in the security group: Ansible reaches the host through
 # SSM Session Manager. Add this entry to ~/.ssh/config, with HostName set to
-# `terraform output instance_id` (needs the AWS CLI Session Manager plugin):
+# the instance ID, see README.md (needs the AWS CLI Session Manager plugin):
 #
 #   Host streetcode-dev
 #     HostName i-0123456789abcdef0

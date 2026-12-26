@@ -1,0 +1,39 @@
+using System.ComponentModel.DataAnnotations;
+using Streetcode.DAL.Enums;
+
+namespace Streetcode.BLL.DTO.Streetcode;
+
+public class StreetcodeAdminFormDTO
+{
+    [Range(1, 9999)]
+    public int Index { get; set; }
+
+    [Required]
+    [EnumDataType(typeof(StreetcodeType))]
+    public StreetcodeType? StreetcodeType { get; set; }
+
+    [Required]
+    [MaxLength(100)]
+    public string Title { get; set; } = string.Empty;
+
+    [MaxLength(50)]
+    public string? FirstName { get; set; }
+
+    [MaxLength(50)]
+    public string? LastName { get; set; }
+
+    [MaxLength(33)]
+    public string? Alias { get; set; }
+
+    [Required]
+    [MaxLength(100)]
+    [RegularExpression("^[a-z0-9-]+$")]
+    public string TransliterationUrl { get; set; } = string.Empty;
+
+    [Required]
+    public DateTime? EventStartOrPersonBirthDate { get; set; }
+
+    [Required]
+    [MaxLength(50)]
+    public string DateString { get; set; } = string.Empty;
+}

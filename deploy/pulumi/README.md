@@ -13,7 +13,7 @@ Alarms send an e-mail through the SNS topic `streetcode-staging-alerts`.
 
 ## Before the first run
 
-- .NET 8 SDK, the [Pulumi CLI](https://www.pulumi.com/docs/iac/download-install/)
+- .NET 10 SDK, the [Pulumi CLI](https://www.pulumi.com/docs/iac/download-install/)
   and the AWS profile `streetcode`.
 - The state bucket, once per account: `state.yaml`
   (stack `streetcode-pulumi-state`).

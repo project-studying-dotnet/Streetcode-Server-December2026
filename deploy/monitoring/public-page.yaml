@@ -9,6 +9,10 @@ Parameters:
   DashboardName:
     Type: String
     Default: Streetcode-staging
+  EnvironmentName:
+    Type: String
+    Default: streetcode-staging
+    Description: Prefix of the alarm names and of the Elastic Beanstalk log group
 
 Resources:
   Role:
@@ -33,6 +37,13 @@ Resources:
                 Action: cloudwatch:GetMetricWidgetImage
                 Resource: "*"
               - Effect: Allow
+                Action: cloudwatch:DescribeAlarmHistory
+                Resource: !Sub arn:${AWS::Partition}:cloudwatch:${AWS::Region}:${AWS::AccountId}:alarm:${EnvironmentName}-*
+              # Request paths of the failed requests
+              - Effect: Allow
+                Action: logs:FilterLogEvents
+                Resource: !Sub arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/elasticbeanstalk/${EnvironmentName}/var/log/eb-docker/containers/eb-current-app/stdouterr.log:*
+              - Effect: Allow
                 Action: [logs:CreateLogStream, logs:PutLogEvents]
                 Resource: !GetAtt LogGroup.Arn
 
@@ -56,16 +67,19 @@ Resources:
       Environment:
         Variables:
           DASHBOARD_NAME: !Ref DashboardName
+          ENVIRONMENT_NAME: !Ref EnvironmentName
       Code:
         ZipFile: |
-          import base64, json, os, time
+          import base64, html, json, os, re, time
+          from collections import Counter
           from concurrent.futures import ThreadPoolExecutor
-          from datetime import datetime
+          from datetime import datetime, timedelta, timezone
           from zoneinfo import ZoneInfo
 
           import boto3
 
           cw = boto3.client("cloudwatch")
+          logs = boto3.client("logs")
           TTL = 300  # every rendered metric is billed, so reuse the page
           cache = {"at": 0, "page": ""}
 
@@ -76,6 +90,80 @@ Resources:
               png = cw.get_metric_widget_image(MetricWidget=json.dumps(p))
               data = base64.b64encode(png["MetricWidgetImage"]).decode()
               return '<img alt="" src="data:image/png;base64,%s">' % data
+
+
+          ALARMS = {"alb-5xx": "5xx errors", "unhealthy-hosts": "Unhealthy instance",
+                    "rds-free-storage": "Database storage is low"}
+          REQUEST = re.compile(r'"[A-Z]+ (/[^ ?"]*)[^"]*" 5[0-9][0-9] ')
+
+
+          def incidents(name):
+              """(start, end or None) of every alarm of the last 7 days, newest first."""
+              items = cw.describe_alarm_history(
+                  AlarmName=name, HistoryItemType="StateUpdate",
+                  StartDate=datetime.now(timezone.utc) - timedelta(days=7),
+                  EndDate=datetime.now(timezone.utc))["AlarmHistoryItems"]
+              found, start = [], None
+              for item in sorted(items, key=lambda i: i["Timestamp"]):
+                  if item["HistorySummary"].endswith("to ALARM"):
+                      start = item["Timestamp"]
+                  elif start:
+                      found.append((start, item["Timestamp"]))
+                      start = None
+              if start:
+                  found.append((start, None))
+              return found[::-1]
+
+
+          def public_path(path):
+              # The page is public and anyone can request any path: show known ones only
+              if path == "/oauth2/callback":
+                  return path
+              # Whole segments only, so that a part of an e-mail or a token never shows
+              match = re.match(r"/api/[A-Za-z]{1,30}(?![^/])(/[A-Za-z]{1,30}(?![^/]))?", path)
+              return match.group(0) if match else "other"
+
+
+          def failed_requests(start, end):
+              # The alarm fires after its 5 minute period, so look back 10 minutes
+              pages = logs.get_paginator("filter_log_events").paginate(
+                  logGroupName="/aws/elasticbeanstalk/%s/var/log/eb-docker/containers/"
+                               "eb-current-app/stdouterr.log" % os.environ["ENVIRONMENT_NAME"],
+                  startTime=int((start - timedelta(minutes=10)).timestamp() * 1000),
+                  endTime=int((end or datetime.now(timezone.utc)).timestamp() * 1000),
+                  filterPattern='"HTTP/"', PaginationConfig={"MaxItems": 5000})
+              found = (REQUEST.search(e["message"]) for p in pages for e in p["events"])
+              return Counter(public_path(m.group(1)) for m in found if m)
+
+
+          def describe(suffix, start, end):
+              kyiv = ZoneInfo("Europe/Kyiv")
+              text = "%s - %s  %s" % (
+                  start.astimezone(kyiv).strftime("%d.%m %H:%M"),
+                  end.astimezone(kyiv).strftime("%H:%M") if end else "now",
+                  ALARMS[suffix])
+              paths = failed_requests(start, end) if suffix == "alb-5xx" else None
+              if paths:
+                  text += ": " + ", ".join("%d on %s" % (n, p) for p, n in paths.most_common(5))
+                  if set(paths) == {"/oauth2/callback"}:
+                      text += (". GitHub sign-in failed, not the API: open the site again"
+                               " in a private window")
+              return "<li>%s</li>" % html.escape(text)
+
+
+          def alerts():
+              # A failure here must not take the graphs down
+              try:
+                  prefix = os.environ["ENVIRONMENT_NAME"]
+                  found = sorted(((s, e, k) for k in ALARMS
+                                  for s, e in incidents("%s-%s" % (prefix, k))),
+                                 key=lambda i: i[0], reverse=True)[:5]
+                  items = "".join(describe(k, s, e) for s, e, k in found)
+                  body = "<ul>%s</ul>" % items if items else "<p>No alerts.</p>"
+              except Exception as error:
+                  print("alerts:", repr(error))
+                  body = "<p>Alerts are not available.</p>"
+              return "<h2>Recent alerts (7 days)</h2>" + body
 
 
           def render():
@@ -95,8 +183,8 @@ Resources:
                   "<style>body{font-family:sans-serif;margin:16px}"
                   "img{max-width:100%%;margin:4px;vertical-align:top}</style>"
                   "<h1>Streetcode staging</h1>"
-                  "<p>Last 3 hours, Kyiv time. Updated %s, refreshes every 5 minutes.</p>%s"
-              ) % (TTL, now.strftime("%Y-%m-%d %H:%M %Z"), images)
+                  "<p>Last 3 hours, Kyiv time. Updated %s, refreshes every 5 minutes.</p>%s%s"
+              ) % (TTL, now.strftime("%Y-%m-%d %H:%M %Z"), alerts(), images)
 
 
           def handler(event, context):

@@ -92,6 +92,7 @@ public static class ServiceCollectionExtensions
 
         services.AddLogging();
         services.AddControllers();
+        services.AddHealthChecks();
     }
 
     public static void AddSwaggerServices(this IServiceCollection services)

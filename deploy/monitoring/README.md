@@ -30,6 +30,11 @@ aws cloudformation deploy --profile streetcode --region eu-north-1 \
   --capabilities CAPABILITY_IAM
 ```
 
+The page also lists the alarms of the last 7 days (`deploy/pulumi`). For 5xx
+it counts the failed requests from the web container log and shows known paths
+only (`/oauth2/callback`, `/api/<controller>/<action>`), without query strings,
+addresses or user names.
+
 Anyone with the URL sees staging load and errors. The page is cached for
 5 minutes because `GetMetricWidgetImage` is billed. To take it down:
 

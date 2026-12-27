@@ -99,6 +99,7 @@ pipeline {
     always {
       archiveArtifacts artifacts: 'trivy-report*.txt, TestResults/**', allowEmptyArchive: true, fingerprint: true
       sh 'docker image rm -f "$IMAGE" "$WEB_IMAGE" || true'
+      chuckNorris()
       cleanWs()
     }
   }

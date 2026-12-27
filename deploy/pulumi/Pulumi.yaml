@@ -1,0 +1,3 @@
+name: streetcode-alarms
+description: CloudWatch alarms for the Streetcode staging (#137)
+runtime: dotnet

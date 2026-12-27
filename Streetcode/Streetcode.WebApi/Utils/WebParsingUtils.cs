@@ -104,7 +104,9 @@ public class WebParsingUtils
     public async Task ParseZipFileFromWebAsync()
     {
         var projRootDirectory = Directory.GetParent(Environment.CurrentDirectory)?.FullName!;
-        var zipPath = $"houses.zip";
+
+        // The archive is temporary: keep it out of the project folder (and out of git)
+        var zipPath = Path.Combine(Path.GetTempPath(), $"houses-{Guid.NewGuid():N}.zip");
         var extractTo = $"/root/build/StreetCode/Streetcode/Streetcode.DAL";
 
         var cancellationToken = new CancellationTokenSource().Token;
@@ -124,6 +126,14 @@ public class WebParsingUtils
         catch (Exception ex)
         {
             Console.WriteLine($"An error occurred: {ex.Message}");
+        }
+        finally
+        {
+            // Also remove the archive when the download or parsing failed
+            if (File.Exists(zipPath))
+            {
+                File.Delete(zipPath);
+            }
         }
     }
 

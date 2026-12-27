@@ -13,15 +13,12 @@ using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetCount;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetForEdit;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetShortById;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.Update;
-using Streetcode.DAL.Enums;
-using Streetcode.WebApi.Attributes;
 
 namespace Streetcode.WebApi.Controllers.Streetcode;
 
 public class StreetcodeController : BaseApiController
 {
     [HttpPost]
-    [AuthorizeRoles(UserRole.MainAdministrator, UserRole.Administrator)]
     public async Task<IActionResult> Create(
         [FromBody] StreetcodeAdminFormDTO form,
         CancellationToken cancellationToken)
@@ -31,7 +28,6 @@ public class StreetcodeController : BaseApiController
     }
 
     [HttpGet("{id:int}")]
-    [AuthorizeRoles(UserRole.MainAdministrator, UserRole.Administrator)]
     public async Task<IActionResult> GetForEdit(int id, CancellationToken cancellationToken)
     {
         return HandleResult(
@@ -39,7 +35,6 @@ public class StreetcodeController : BaseApiController
     }
 
     [HttpPut("{id:int}")]
-    [AuthorizeRoles(UserRole.MainAdministrator, UserRole.Administrator)]
     public async Task<IActionResult> Update(
         int id,
         [FromBody] StreetcodeAdminFormDTO form,

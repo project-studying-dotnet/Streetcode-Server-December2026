@@ -22,9 +22,11 @@ public class StreetcodeProfile : Profile
         CreateMap<PersonStreetcode, StreetcodeAdminFormDTO>()
             .IncludeBase<StreetcodeContent, StreetcodeAdminFormDTO>();
 
-        CreateMap<StreetcodeAdminFormDTO, EventStreetcode>(MemberList.None);
+        CreateMap<StreetcodeAdminFormDTO, EventStreetcode>(MemberList.None)
+            .ForMember(d => d.EventEndOrPersonDeathDate, opt => opt.PreCondition(s => s.EndDateSpecified));
 
         CreateMap<StreetcodeAdminFormDTO, PersonStreetcode>(MemberList.None)
+            .ForMember(d => d.EventEndOrPersonDeathDate, opt => opt.PreCondition(s => s.EndDateSpecified))
             .ForMember(d => d.FirstName, opt => opt.MapFrom(s =>
                 s.StreetcodeType == StreetcodeType.Person
                     ? s.FirstName ?? string.Empty

@@ -1,6 +1,7 @@
 using FluentAssertions;
 using FluentResults;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 using Streetcode.BLL.DTO.Streetcode;
 using Streetcode.BLL.Interfaces.Logging;
@@ -8,6 +9,7 @@ using Streetcode.BLL.MediatR.Streetcode.Streetcode.Update;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Entities.Streetcode.Types;
 using Streetcode.DAL.Enums;
+using Streetcode.DAL.Persistence;
 using Streetcode.DAL.Repositories.Interfaces.Base;
 using Xunit;
 
@@ -17,6 +19,50 @@ namespace Streetcode.XUnitTest.MediatR.Streetcode.Streetcode.Update;
 public class UpdateStreetcodeHandlerTests
 {
     private readonly Mock<ILoggerService> _logger = new();
+
+    [Theory]
+    [InlineData(StreetcodeType.Event)]
+    [InlineData(StreetcodeType.Person)]
+    public async Task Handle_TypeChanged_UpdatesDiscriminatorAndNamesOnSameRow(StreetcodeType target)
+    {
+        using StreetcodeDbContext context = new(new DbContextOptionsBuilder<StreetcodeDbContext>()
+            .UseSqlServer("Server=unused")
+            .Options);
+        StreetcodeContent existing = target == StreetcodeType.Event
+            ? new PersonStreetcode { FirstName = "Old", LastName = "Name" }
+            : new EventStreetcode();
+        existing.Id = 42;
+        existing.ViewCount = 100;
+        existing.Status = StreetcodeStatus.Published;
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        var repository = Mock.Get(repositories.Object.StreetcodeRepository);
+        repository.Setup(r => r.Entry(It.IsAny<StreetcodeContent>()))
+            .Returns((StreetcodeContent row) => context.Entry(row));
+        repository.Setup(r => r.Attach(It.IsAny<StreetcodeContent>()))
+            .Callback((StreetcodeContent row) => context.Attach(row));
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.StreetcodeType = target;
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.IsSuccess.Should().BeTrue();
+        repositories.Verify(r => r.SaveChangesAsync(), Times.Once);
+        var entry = context.ChangeTracker.Entries<StreetcodeContent>().Single();
+        var discriminator = entry.Property<string>(StreetcodeTypeDiscriminators.DiscriminatorName);
+        discriminator.IsModified.Should().BeTrue();
+        discriminator.CurrentValue.Should().Be(target == StreetcodeType.Person
+            ? StreetcodeTypeDiscriminators.StreetcodePersonType
+            : StreetcodeTypeDiscriminators.StreetcodeEventType);
+        entry.Entity.Id.Should().Be(42);
+        entry.Entity.ViewCount.Should().Be(100);
+        entry.Entity.Status.Should().Be(StreetcodeStatus.Published);
+
+        // Person-to-event keeps the tracked person until the row is reloaded.
+        PersonStreetcode tracked = entry.Entity.Should().BeOfType<PersonStreetcode>().Subject;
+        tracked.FirstName.Should().Be(target == StreetcodeType.Person ? form.FirstName : string.Empty);
+        tracked.LastName.Should().Be(target == StreetcodeType.Person ? form.LastName : string.Empty);
+    }
 
     [Theory]
     [InlineData(StreetcodeStatus.Draft)]

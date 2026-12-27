@@ -5,6 +5,8 @@ namespace Streetcode.BLL.DTO.Streetcode;
 
 public class StreetcodeAdminFormDTO
 {
+    private DateTime? _eventEndOrPersonDeathDate;
+
     [Range(1, 9999)]
     public int Index { get; set; }
 
@@ -33,7 +35,20 @@ public class StreetcodeAdminFormDTO
     [Required]
     public DateTime? EventStartOrPersonBirthDate { get; set; }
 
+    public DateTime? EventEndOrPersonDeathDate
+    {
+        get => _eventEndOrPersonDeathDate;
+        set
+        {
+            _eventEndOrPersonDeathDate = value;
+            EndDateSpecified = true;
+        }
+    }
+
     [Required]
     [MaxLength(50)]
     public string DateString { get; set; } = string.Empty;
+
+    // An omitted field preserves the stored date. Explicit null clears it.
+    internal bool EndDateSpecified { get; private set; }
 }

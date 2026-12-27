@@ -1,6 +1,7 @@
 using AutoMapper;
 using FluentResults;
 using MediatR;
+using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.DTO.Streetcode;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Enums;
@@ -13,13 +14,16 @@ public class GetStreetcodeForEditHandler
 {
     private readonly IRepositoryWrapper _repositories;
     private readonly IMapper _mapper;
+    private readonly ILoggerService _logger;
 
     public GetStreetcodeForEditHandler(
         IRepositoryWrapper repositories,
-        IMapper mapper)
+        IMapper mapper,
+        ILoggerService logger)
     {
         _repositories = repositories;
         _mapper = mapper;
+        _logger = logger;
     }
 
     public async Task<Result<StreetcodeAdminFormDTO>> Handle(
@@ -34,8 +38,9 @@ public class GetStreetcodeForEditHandler
 
         if (streetcode is null)
         {
-            return Result.Fail<StreetcodeAdminFormDTO>(
-                "Streetcode not found.");
+            const string message = "Streetcode not found.";
+            _logger.LogError(request, message);
+            return Result.Fail<StreetcodeAdminFormDTO>(message);
         }
 
         return Result.Ok(_mapper.Map<StreetcodeAdminFormDTO>(streetcode));

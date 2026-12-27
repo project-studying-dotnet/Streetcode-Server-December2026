@@ -1,6 +1,7 @@
 using AutoMapper;
 using FluentResults;
 using MediatR;
+using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Entities.Streetcode.Types;
 using Streetcode.DAL.Enums;
@@ -13,13 +14,16 @@ public class CreateStreetcodeHandler
 {
     private readonly IRepositoryWrapper _repositories;
     private readonly IMapper _mapper;
+    private readonly ILoggerService _logger;
 
     public CreateStreetcodeHandler(
         IRepositoryWrapper repositories,
-        IMapper mapper)
+        IMapper mapper,
+        ILoggerService logger)
     {
         _repositories = repositories;
         _mapper = mapper;
+        _logger = logger;
     }
 
     public async Task<Result<int>> Handle(
@@ -28,7 +32,9 @@ public class CreateStreetcodeHandler
     {
         if (request.Form.StreetcodeType is not StreetcodeType type)
         {
-            return Result.Fail<int>("Streetcode type is required.");
+            const string message = "Streetcode type is required.";
+            _logger.LogError(request, message);
+            return Result.Fail<int>(message);
         }
 
         Result validation = await StreetcodeFormWriter.CheckUniquenessAsync(
@@ -38,6 +44,7 @@ public class CreateStreetcodeHandler
 
         if (validation.IsFailed)
         {
+            _logger.LogError(request, string.Join(" ", validation.Errors.Select(error => error.Message)));
             return Result.Fail<int>(validation.Errors);
         }
 
@@ -55,6 +62,7 @@ public class CreateStreetcodeHandler
 
         if (result.IsFailed)
         {
+            _logger.LogError(request, string.Join(" ", result.Errors.Select(error => error.Message)));
             return Result.Fail<int>(result.Errors);
         }
 

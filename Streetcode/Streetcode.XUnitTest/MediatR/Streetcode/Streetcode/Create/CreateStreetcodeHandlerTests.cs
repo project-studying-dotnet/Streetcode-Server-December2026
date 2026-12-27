@@ -2,6 +2,7 @@ using FluentAssertions;
 using FluentResults;
 using Moq;
 using Streetcode.BLL.DTO.Streetcode;
+using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.Create;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Enums;
@@ -13,6 +14,8 @@ namespace Streetcode.XUnitTest.MediatR.Streetcode.Streetcode.Create;
 [Trait("Feature", "Streetcode99")]
 public class CreateStreetcodeHandlerTests
 {
+    private readonly Mock<ILoggerService> _logger = new();
+
     [Theory]
     [InlineData(StreetcodeType.Person)]
     [InlineData(StreetcodeType.Event)]
@@ -27,7 +30,7 @@ public class CreateStreetcodeHandlerTests
                 row.Id = 42;
                 return row;
             });
-        CreateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper);
+        CreateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(form), default);
 
@@ -44,11 +47,12 @@ public class CreateStreetcodeHandlerTests
     {
         StreetcodeContent existing = new() { Id = 42, Index = index, TransliterationUrl = url };
         CreateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper);
+            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(StreetcodeTestData.Form()), default);
 
         result.IsFailed.Should().BeTrue();
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
         result.Errors.Any(e => e.Message.Contains("number")).Should().Be(numberTaken);
         result.Errors.Any(e => e.Message.Contains("URL")).Should().Be(urlTaken);
     }
@@ -59,11 +63,12 @@ public class CreateStreetcodeHandlerTests
         StreetcodeContent first = new() { Id = 1, Index = 824, TransliterationUrl = "another" };
         StreetcodeContent second = new() { Id = 2, Index = 825, TransliterationUrl = "lesia-ukrainka" };
         CreateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(first, second).Object, StreetcodeTestData.Mapper);
+            StreetcodeTestData.Repositories(first, second).Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(StreetcodeTestData.Form()), default);
 
         result.IsFailed.Should().BeTrue();
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
         result.Errors.Should().HaveCount(2);
         result.Errors.Should().Contain(e => e.Message.Contains("number"));
         result.Errors.Should().Contain(e => e.Message.Contains("URL"));
@@ -74,11 +79,12 @@ public class CreateStreetcodeHandlerTests
     {
         StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
         form.StreetcodeType = null;
-        CreateStreetcodeHandler handler = new(StreetcodeTestData.Repositories().Object, StreetcodeTestData.Mapper);
+        CreateStreetcodeHandler handler = new(StreetcodeTestData.Repositories().Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(form), default);
 
         result.IsFailed.Should().BeTrue();
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
     }
 
     [Fact]
@@ -86,11 +92,12 @@ public class CreateStreetcodeHandlerTests
     {
         Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories();
         repositories.Setup(r => r.SaveChangesAsync()).ReturnsAsync(0);
-        CreateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper);
+        CreateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(StreetcodeTestData.Form()), default);
 
         result.IsFailed.Should().BeTrue();
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
         result.Errors.Should().NotBeEmpty();
     }
 }

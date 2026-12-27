@@ -3,6 +3,7 @@ using FluentResults;
 using MediatR;
 using Moq;
 using Streetcode.BLL.DTO.Streetcode;
+using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.Update;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Entities.Streetcode.Types;
@@ -15,6 +16,8 @@ namespace Streetcode.XUnitTest.MediatR.Streetcode.Streetcode.Update;
 [Trait("Feature", "Streetcode99")]
 public class UpdateStreetcodeHandlerTests
 {
+    private readonly Mock<ILoggerService> _logger = new();
+
     [Theory]
     [InlineData(StreetcodeStatus.Draft)]
     [InlineData(StreetcodeStatus.Published)]
@@ -25,7 +28,7 @@ public class UpdateStreetcodeHandlerTests
         StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
         form.Title = "Нова назва";
         UpdateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper);
+            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
 
@@ -48,11 +51,12 @@ public class UpdateStreetcodeHandlerTests
         form.Index = index;
         form.TransliterationUrl = url;
         UpdateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(existing, other).Object, StreetcodeTestData.Mapper);
+            StreetcodeTestData.Repositories(existing, other).Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
 
         result.IsFailed.Should().BeTrue();
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
         existing.Index.Should().Be(824);
         existing.TransliterationUrl.Should().Be("lesia-ukrainka");
     }
@@ -65,11 +69,12 @@ public class UpdateStreetcodeHandlerTests
         PersonStreetcode deleted = Person();
         deleted.Status = StreetcodeStatus.Deleted;
         UpdateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(deleted).Object, StreetcodeTestData.Mapper);
+            StreetcodeTestData.Repositories(deleted).Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(id, StreetcodeTestData.Form()), default);
 
         result.IsFailed.Should().BeTrue();
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
         deleted.Title.Should().Be("Стара назва");
     }
 
@@ -80,11 +85,12 @@ public class UpdateStreetcodeHandlerTests
         StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
         form.StreetcodeType = null;
         UpdateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper);
+            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
 
         result.IsFailed.Should().BeTrue();
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
         existing.Title.Should().Be("Подія");
     }
 
@@ -93,11 +99,12 @@ public class UpdateStreetcodeHandlerTests
     {
         Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(Person());
         repositories.Setup(r => r.SaveChangesAsync()).ReturnsAsync(0);
-        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, StreetcodeTestData.Form()), default);
 
         result.IsFailed.Should().BeTrue();
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
         result.Errors.Should().NotBeEmpty();
     }
 

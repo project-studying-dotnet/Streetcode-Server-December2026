@@ -1,6 +1,7 @@
 using AutoMapper;
 using FluentResults;
 using MediatR;
+using Streetcode.BLL.Interfaces.Logging;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Entities.Streetcode.Types;
@@ -15,13 +16,16 @@ public class UpdateStreetcodeHandler
 {
     private readonly IRepositoryWrapper _repositories;
     private readonly IMapper _mapper;
+    private readonly ILoggerService _logger;
 
     public UpdateStreetcodeHandler(
         IRepositoryWrapper repositories,
-        IMapper mapper)
+        IMapper mapper,
+        ILoggerService logger)
     {
         _repositories = repositories;
         _mapper = mapper;
+        _logger = logger;
     }
 
     public async Task<Result<Unit>> Handle(
@@ -30,7 +34,9 @@ public class UpdateStreetcodeHandler
     {
         if (request.Form.StreetcodeType is not StreetcodeType type)
         {
-            return Result.Fail<Unit>("Streetcode type is required.");
+            const string message = "Streetcode type is required.";
+            _logger.LogError(request, message);
+            return Result.Fail<Unit>(message);
         }
 
         IStreetcodeRepository repository = _repositories.StreetcodeRepository;
@@ -42,7 +48,9 @@ public class UpdateStreetcodeHandler
 
         if (streetcode is null)
         {
-            return Result.Fail<Unit>("Streetcode not found.");
+            const string message = "Streetcode not found.";
+            _logger.LogError(request, message);
+            return Result.Fail<Unit>(message);
         }
 
         Result validation = await StreetcodeFormWriter.CheckUniquenessAsync(
@@ -53,6 +61,7 @@ public class UpdateStreetcodeHandler
 
         if (validation.IsFailed)
         {
+            _logger.LogError(request, string.Join(" ", validation.Errors.Select(error => error.Message)));
             return Result.Fail<Unit>(validation.Errors);
         }
 
@@ -66,6 +75,7 @@ public class UpdateStreetcodeHandler
 
         if (result.IsFailed)
         {
+            _logger.LogError(request, string.Join(" ", result.Errors.Select(error => error.Message)));
             return Result.Fail<Unit>(result.Errors);
         }
 

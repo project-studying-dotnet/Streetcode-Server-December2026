@@ -242,6 +242,10 @@ Gitflow is a lightweight, branch-based workflow that uses feature branches and m
 1. For an urgent change, branch from `dev` to implement and test the fix.
 2. Once the hotfix is ready, merge it into `dev`.
 
+### Pre-commit hooks (optional)
+
+The hooks catch secrets (gitleaks) and workflow mistakes (actionlint, zizmor) before the commit. Install [pre-commit](https://pre-commit.com/#install), then run `pre-commit install` once in your clone.
+
 ### Issue flow
 
 <!-- The original README has no issue-flow steps in this section. -->

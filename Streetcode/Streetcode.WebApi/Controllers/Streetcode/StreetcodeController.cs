@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.AspNetCore.Mvc;
 using Streetcode.BLL.DTO.AdditionalContent.Filter;
 using Streetcode.BLL.DTO.Streetcode;
@@ -18,11 +19,23 @@ namespace Streetcode.WebApi.Controllers.Streetcode;
 
 public class StreetcodeController : BaseApiController
 {
+    private readonly IWebHostEnvironment _environment;
+
+    public StreetcodeController(IWebHostEnvironment environment)
+    {
+        _environment = environment;
+    }
+
     [HttpPost]
     public async Task<IActionResult> Create(
         [FromBody] StreetcodeAdminFormDTO form,
         CancellationToken cancellationToken)
     {
+        if (form.Publish && !CanPublishLocally())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         return HandleResult(
             await Mediator.Send(new CreateStreetcodeCommand(form), cancellationToken));
     }
@@ -40,6 +53,11 @@ public class StreetcodeController : BaseApiController
         [FromBody] StreetcodeAdminFormDTO form,
         CancellationToken cancellationToken)
     {
+        if (form.Publish && !CanPublishLocally())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         return HandleResult(
             await Mediator.Send(new UpdateStreetcodeCommand(id, form), cancellationToken));
     }
@@ -96,5 +114,18 @@ public class StreetcodeController : BaseApiController
     public async Task<IActionResult> GetById([FromRoute] int id)
     {
         return HandleResult(await Mediator.Send(new GetStreetcodeByIdQuery(id)));
+    }
+
+    // Until authentication is configured, only allow local preview requests.
+    private bool CanPublishLocally()
+    {
+        var address = HttpContext.Connection.RemoteIpAddress;
+        if (!_environment.IsEnvironment("Local") || address is null || !IPAddress.IsLoopback(address))
+        {
+            return false;
+        }
+
+        return !Request.Headers.TryGetValue("Origin", out var origin) ||
+            (Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback);
     }
 }

@@ -54,6 +54,31 @@ public class StreetcodeDatesTests
         }
     }
 
+    [Theory]
+    [InlineData("Production", "http://localhost:3007")]
+    [InlineData("Local", "https://example.org")]
+    public async Task Publish_OutsideLocalPreview_IsForbidden(string environment, string origin)
+    {
+        using TestServer server = CreateServer(environment: environment);
+        using HttpClient client = server.CreateClient();
+        client.DefaultRequestHeaders.Add("Origin", origin);
+        var form = new
+        {
+            Index = 1,
+            StreetcodeType = StreetcodeType.Event,
+            Title = "Подія",
+            TransliterationUrl = "event",
+            EventStartOrPersonBirthDate = "2020-01-01",
+            DateString = "2020",
+            Publish = true,
+        };
+
+        using var create = await client.PostAsJsonAsync($"{Route}/Create", form);
+        using var update = await client.PutAsJsonAsync($"{Route}/Update/1", form);
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, update.StatusCode);
+    }
+
     [LocalDbTheory]
     [InlineData(StreetcodeType.Person, true)]
     [InlineData(StreetcodeType.Person, false)]
@@ -76,6 +101,7 @@ public class StreetcodeDatesTests
                 Index = 1,
                 StreetcodeType = type,
                 Title = "Назва",
+                Publish = type == StreetcodeType.Event,
                 TransliterationUrl = "test",
                 EventStartOrPersonBirthDate = new DateTime(1871, 2, 25),
                 EventEndOrPersonDeathDate = startsWithRange ? end : null,
@@ -94,6 +120,7 @@ public class StreetcodeDatesTests
             form.EventStartOrPersonBirthDate = new DateTime(1872, 2, 29);
             form.EventEndOrPersonDeathDate = startsWithRange ? null : end;
             form.DateString = startsWithRange ? "17 (29) лютого 1872" : "1872 – літо 1913";
+            form.Publish = true;
             using var update = await client.PutAsJsonAsync($"{Route}/Update/{id}", form);
             update.EnsureSuccessStatusCode();
             await AssertDatesAsync(client, id, form);
@@ -128,6 +155,8 @@ public class StreetcodeDatesTests
     {
         var actual = await client.GetFromJsonAsync<StreetcodeAdminFormDTO>($"{Route}/GetForEdit/{id}");
         Assert.NotNull(actual);
+        Assert.Equal(expected.Publish, actual!.IsPublished);
+        Assert.False(actual.Publish);
         Assert.Equal(expected.StreetcodeType, actual!.StreetcodeType);
         Assert.Equal(expected.EventStartOrPersonBirthDate, actual.EventStartOrPersonBirthDate);
         Assert.Equal(expected.EventEndOrPersonDeathDate, actual.EventEndOrPersonDeathDate);
@@ -135,9 +164,12 @@ public class StreetcodeDatesTests
         Assert.Equal(expected.Title, actual.Title);
     }
 
-    private static TestServer CreateServer(DbContextOptions<StreetcodeDbContext>? options = null)
+    private static TestServer CreateServer(
+        DbContextOptions<StreetcodeDbContext>? options = null,
+        string environment = "Local")
     {
         return new TestServer(new WebHostBuilder()
+            .UseEnvironment(environment)
             .ConfigureServices(services =>
             {
                 services.AddControllers().AddApplicationPart(typeof(StreetcodeController).Assembly);
@@ -155,6 +187,11 @@ public class StreetcodeDatesTests
             })
             .Configure(app =>
             {
+                app.Use(async (context, next) =>
+                {
+                    context.Connection.RemoteIpAddress = IPAddress.Loopback;
+                    await next();
+                });
                 app.UseRouting();
                 app.UseEndpoints(routes => routes.MapControllers());
             }));

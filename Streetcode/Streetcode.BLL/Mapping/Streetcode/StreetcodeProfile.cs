@@ -17,6 +17,7 @@ public class StreetcodeProfile : Profile
         CreateMap<StreetcodeContent, StreetcodeShortDTO>().ReverseMap();
 
         CreateMap<StreetcodeContent, StreetcodeAdminFormDTO>(MemberList.None)
+            .ForMember(d => d.IsPublished, opt => opt.MapFrom(s => s.Status == StreetcodeStatus.Published))
             .ForMember(d => d.StreetcodeType, opt => opt.MapFrom(s => GetStreetcodeType(s)));
 
         CreateMap<PersonStreetcode, StreetcodeAdminFormDTO>()

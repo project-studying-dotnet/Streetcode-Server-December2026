@@ -34,6 +34,8 @@ public class UpdateStreetcodeHandlerTests
         existing.Id = 42;
         DateTime endDate = new(1913, 8, 1);
         existing.EventEndOrPersonDeathDate = endDate;
+        existing.StartDatePrecision = StreetcodeDatePrecision.Year;
+        existing.EndDatePrecision = StreetcodeDatePrecision.Month;
         existing.ViewCount = 100;
         existing.Status = StreetcodeStatus.Published;
         Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
@@ -58,6 +60,8 @@ public class UpdateStreetcodeHandlerTests
             : StreetcodeTypeDiscriminators.StreetcodeEventType);
         entry.Entity.Id.Should().Be(42);
         entry.Entity.EventEndOrPersonDeathDate.Should().Be(endDate);
+        entry.Entity.StartDatePrecision.Should().Be(StreetcodeDatePrecision.Year);
+        entry.Entity.EndDatePrecision.Should().Be(StreetcodeDatePrecision.Month);
         entry.Entity.ViewCount.Should().Be(100);
         entry.Entity.Status.Should().Be(StreetcodeStatus.Published);
 

@@ -69,6 +69,11 @@ public class UpdateStreetcodeHandler
             repository, streetcode, type);
 
         _mapper.Map(request.Form, tracked);
+        if (request.Form.Publish)
+        {
+            tracked.Status = StreetcodeStatus.Published;
+        }
+
         tracked.UpdatedAt = DateTime.UtcNow;
 
         Result result = await StreetcodeFormWriter.SaveAsync(_repositories);

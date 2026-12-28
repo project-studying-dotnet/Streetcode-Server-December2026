@@ -52,7 +52,7 @@ public class CreateStreetcodeHandler
             ? _mapper.Map<PersonStreetcode>(request.Form)
             : _mapper.Map<EventStreetcode>(request.Form);
 
-        streetcode.Status = StreetcodeStatus.Draft;
+        streetcode.Status = request.Form.Publish ? StreetcodeStatus.Published : StreetcodeStatus.Draft;
         streetcode.CreatedAt = DateTime.UtcNow;
         streetcode.UpdatedAt = streetcode.CreatedAt;
 

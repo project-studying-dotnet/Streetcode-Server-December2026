@@ -55,6 +55,35 @@ public class StreetcodeDatesTests
     }
 
     [Theory]
+    [InlineData(3, 0, "StartDatePrecision")]
+    [InlineData(1, 99, "EndDatePrecision")]
+    public async Task CreateAndUpdate_InvalidPrecision_ReturnBadRequest(int start, int end, string field)
+    {
+        using TestServer server = CreateServer();
+        using HttpClient client = server.CreateClient();
+        var form = new
+        {
+            Index = 1,
+            StreetcodeType = StreetcodeType.Person,
+            Title = "Назва",
+            TransliterationUrl = "test",
+            EventStartOrPersonBirthDate = "0099-01-01",
+            EventEndOrPersonDeathDate = "0101-01-01",
+            StartDatePrecision = start,
+            EndDatePrecision = end,
+            DateString = "99–101",
+        };
+
+        using var create = await client.PostAsJsonAsync($"{Route}/Create", form);
+        using var update = await client.PutAsJsonAsync($"{Route}/Update/1", form);
+        foreach (var response in new[] { create, update })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains(field, await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Theory]
     [InlineData("Production", "http://localhost:3007")]
     [InlineData("Local", "https://example.org")]
     public async Task Publish_OutsideLocalPreview_IsForbidden(string environment, string origin)
@@ -105,6 +134,8 @@ public class StreetcodeDatesTests
                 TransliterationUrl = "test",
                 EventStartOrPersonBirthDate = new DateTime(1871, 2, 25),
                 EventEndOrPersonDeathDate = startsWithRange ? end : null,
+                StartDatePrecision = startsWithRange ? StreetcodeDatePrecision.Year : StreetcodeDatePrecision.Day,
+                EndDatePrecision = startsWithRange ? StreetcodeDatePrecision.Month : null,
                 DateString = startsWithRange ? "1871–1913" : "13 (25) лютого 1871",
             };
 
@@ -119,10 +150,19 @@ public class StreetcodeDatesTests
 
             form.EventStartOrPersonBirthDate = new DateTime(1872, 2, 29);
             form.EventEndOrPersonDeathDate = startsWithRange ? null : end;
+            form.StartDatePrecision = StreetcodeDatePrecision.Day;
+            form.EndDatePrecision = startsWithRange ? null : StreetcodeDatePrecision.Year;
             form.DateString = startsWithRange ? "17 (29) лютого 1872" : "1872 – літо 1913";
             form.Publish = true;
             using var update = await client.PutAsJsonAsync($"{Route}/Update/{id}", form);
             update.EnsureSuccessStatusCode();
+            await AssertDatesAsync(client, id, form);
+
+            form.EventStartOrPersonBirthDate = new DateTime(4, 2, 29);
+            form.StartDatePrecision = StreetcodeDatePrecision.Month;
+            form.DateString = "близько 4 року";
+            using var historical = await client.PutAsJsonAsync($"{Route}/Update/{id}", form);
+            historical.EnsureSuccessStatusCode();
             await AssertDatesAsync(client, id, form);
         }
         finally
@@ -160,6 +200,8 @@ public class StreetcodeDatesTests
         Assert.Equal(expected.StreetcodeType, actual!.StreetcodeType);
         Assert.Equal(expected.EventStartOrPersonBirthDate, actual.EventStartOrPersonBirthDate);
         Assert.Equal(expected.EventEndOrPersonDeathDate, actual.EventEndOrPersonDeathDate);
+        Assert.Equal(expected.StartDatePrecision, actual.StartDatePrecision);
+        Assert.Equal(expected.EndDatePrecision, actual.EndDatePrecision);
         Assert.Equal(expected.DateString, actual.DateString);
         Assert.Equal(expected.Title, actual.Title);
     }

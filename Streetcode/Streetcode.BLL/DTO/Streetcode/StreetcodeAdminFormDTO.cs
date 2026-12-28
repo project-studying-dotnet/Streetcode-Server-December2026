@@ -49,6 +49,10 @@ public class StreetcodeAdminFormDTO
     [MaxLength(50)]
     public string DateString { get; set; } = string.Empty;
 
+    public bool Publish { get; set; }
+
+    public bool IsPublished { get; init; }
+
     // An omitted field preserves the stored date. Explicit null clears it.
     internal bool EndDateSpecified { get; private set; }
 }

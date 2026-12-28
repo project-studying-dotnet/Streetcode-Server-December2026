@@ -548,6 +548,9 @@ namespace Streetcode.DAL.Persistence.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
 
+                    b.Property<byte?>("EndDatePrecision")
+                        .HasColumnType("tinyint");
+
                     b.Property<DateTime?>("EventEndOrPersonDeathDate")
                         .HasColumnType("datetime2");
 
@@ -556,6 +559,9 @@ namespace Streetcode.DAL.Persistence.Migrations
 
                     b.Property<int>("Index")
                         .HasColumnType("int");
+
+                    b.Property<byte?>("StartDatePrecision")
+                        .HasColumnType("tinyint");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");

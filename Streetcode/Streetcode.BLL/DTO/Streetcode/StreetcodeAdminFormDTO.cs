@@ -45,6 +45,12 @@ public class StreetcodeAdminFormDTO
         }
     }
 
+    [EnumDataType(typeof(StreetcodeDatePrecision))]
+    public StreetcodeDatePrecision? StartDatePrecision { get; set; }
+
+    [EnumDataType(typeof(StreetcodeDatePrecision))]
+    public StreetcodeDatePrecision? EndDatePrecision { get; set; }
+
     [Required]
     [MaxLength(50)]
     public string DateString { get; set; } = string.Empty;

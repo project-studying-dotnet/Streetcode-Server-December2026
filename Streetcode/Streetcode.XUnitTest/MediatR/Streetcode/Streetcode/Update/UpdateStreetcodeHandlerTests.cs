@@ -161,6 +161,47 @@ public class UpdateStreetcodeHandlerTests
         result.Errors.Should().NotBeEmpty();
     }
 
+    [Fact]
+    public async Task Handle_OmittedEndDateBeforeNewStart_RejectsUpdateWithoutChangingRecord()
+    {
+        PersonStreetcode existing = Person();
+        existing.EventStartOrPersonBirthDate = new DateTime(1600, 1, 1);
+        existing.EventEndOrPersonDeathDate = new DateTime(1700, 1, 1);
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.EventStartOrPersonBirthDate = new DateTime(1814, 1, 1);
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.IsFailed.Should().BeTrue();
+        result.Errors.Should().ContainSingle(error => error.Message.Contains("end date"));
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
+        repositories.Verify(r => r.SaveChangesAsync(), Times.Never);
+        existing.EventStartOrPersonBirthDate.Should().Be(new DateTime(1600, 1, 1));
+        existing.EventEndOrPersonDeathDate.Should().Be(new DateTime(1700, 1, 1));
+    }
+
+    [Fact]
+    public async Task Handle_ExplicitNullEndDate_AllowsNewStartAfterOldEnd()
+    {
+        PersonStreetcode existing = Person();
+        existing.EventStartOrPersonBirthDate = new DateTime(1600, 1, 1);
+        existing.EventEndOrPersonDeathDate = new DateTime(1700, 1, 1);
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.EventStartOrPersonBirthDate = new DateTime(1814, 1, 1);
+        form.EventEndOrPersonDeathDate = null;
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.IsSuccess.Should().BeTrue();
+        repositories.Verify(r => r.SaveChangesAsync(), Times.Once);
+        existing.EventStartOrPersonBirthDate.Should().Be(new DateTime(1814, 1, 1));
+        existing.EventEndOrPersonDeathDate.Should().BeNull();
+    }
+
     private static PersonStreetcode Person() => new()
     {
         Id = 42,

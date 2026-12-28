@@ -109,6 +109,26 @@ public class StreetcodeAdminFormDTOTests
             nameof(form.DateString));
     }
 
+    [Theory]
+    [InlineData(1700, false)]
+    [InlineData(1814, true)]
+    [InlineData(1861, true)]
+    [InlineData(null, true)]
+    public void Validate_DateRange_ChecksEndDate(int? endYear, bool valid)
+    {
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.EventStartOrPersonBirthDate = new DateTime(1814, 1, 1);
+        form.EventEndOrPersonDeathDate = endYear.HasValue ? new DateTime(endYear.Value, 1, 1) : null;
+
+        if (valid)
+        {
+            InvalidFields(form).Should().BeEmpty();
+            return;
+        }
+
+        InvalidFields(form).Should().Equal(nameof(form.EventEndOrPersonDeathDate));
+    }
+
     private static IEnumerable<string> InvalidFields(StreetcodeAdminFormDTO form)
     {
         List<ValidationResult> errors = new();

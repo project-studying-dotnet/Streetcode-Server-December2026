@@ -55,6 +55,34 @@ public class StreetcodeDatesTests
     }
 
     [Theory]
+    [InlineData(StreetcodeType.Person)]
+    [InlineData(StreetcodeType.Event)]
+    public async Task CreateAndUpdate_EndDateBeforeStart_ReturnBadRequest(StreetcodeType type)
+    {
+        using TestServer server = CreateServer();
+        using HttpClient client = server.CreateClient();
+        var form = new StreetcodeAdminFormDTO
+        {
+            Index = 1,
+            StreetcodeType = type,
+            Title = "Test",
+            TransliterationUrl = "test",
+            EventStartOrPersonBirthDate = new DateTime(1814, 1, 1),
+            EventEndOrPersonDeathDate = new DateTime(1700, 1, 1),
+            DateString = "1814–1700",
+        };
+
+        using var create = await client.PostAsJsonAsync($"{Route}/Create", form);
+        using var update = await client.PutAsJsonAsync($"{Route}/Update/1", form);
+
+        foreach (var response in new[] { create, update })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Contains(nameof(form.EventEndOrPersonDeathDate), await response.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Theory]
     [InlineData(3, 0, "StartDatePrecision")]
     [InlineData(1, 99, "EndDatePrecision")]
     public async Task CreateAndUpdate_InvalidPrecision_ReturnBadRequest(int start, int end, string field)

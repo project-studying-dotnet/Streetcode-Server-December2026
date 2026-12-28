@@ -1,4 +1,5 @@
 using Hangfire;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Streetcode.BLL.Services.BlobStorageService;
 using Streetcode.WebApi.Extensions;
 using Streetcode.WebApi.Utils;
@@ -62,6 +63,10 @@ public partial class Program
         }
 
         app.MapControllers();
+
+        // For the load balancer: no checks run, so a database failure does not take the servers out of traffic
+        app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false })
+            .AllowAnonymous();
 
         app.Run();
     }

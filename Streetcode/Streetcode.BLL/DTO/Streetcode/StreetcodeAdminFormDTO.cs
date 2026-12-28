@@ -3,8 +3,10 @@ using Streetcode.DAL.Enums;
 
 namespace Streetcode.BLL.DTO.Streetcode;
 
-public class StreetcodeAdminFormDTO
+public class StreetcodeAdminFormDTO : IValidatableObject
 {
+    internal const string InvalidDateRangeMessage = "The end date cannot be earlier than the start date.";
+
     private DateTime? _eventEndOrPersonDeathDate;
 
     [Range(1, 9999)]
@@ -61,4 +63,19 @@ public class StreetcodeAdminFormDTO
 
     // An omitted field preserves the stored date. Explicit null clears it.
     internal bool EndDateSpecified { get; private set; }
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
+    {
+        if (IsEndDateBeforeStart(EventEndOrPersonDeathDate))
+        {
+            yield return new ValidationResult(
+                InvalidDateRangeMessage,
+                new[] { nameof(EventEndOrPersonDeathDate) });
+        }
+    }
+
+    internal bool IsEndDateBeforeStart(DateTime? endDate)
+    {
+        return endDate?.Date < EventStartOrPersonBirthDate?.Date;
+    }
 }

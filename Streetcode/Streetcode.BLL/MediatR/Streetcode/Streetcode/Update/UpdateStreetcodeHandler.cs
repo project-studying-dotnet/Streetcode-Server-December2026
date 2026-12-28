@@ -1,6 +1,7 @@
 using AutoMapper;
 using FluentResults;
 using MediatR;
+using Streetcode.BLL.DTO.Streetcode;
 using Streetcode.BLL.Interfaces.Logging;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Streetcode.DAL.Entities.Streetcode;
@@ -49,6 +50,17 @@ public class UpdateStreetcodeHandler
         if (streetcode is null)
         {
             const string message = "Streetcode not found.";
+            _logger.LogError(request, message);
+            return Result.Fail<Unit>(message);
+        }
+
+        DateTime? endDate = request.Form.EndDateSpecified
+            ? request.Form.EventEndOrPersonDeathDate
+            : streetcode.EventEndOrPersonDeathDate;
+
+        if (request.Form.IsEndDateBeforeStart(endDate))
+        {
+            const string message = StreetcodeAdminFormDTO.InvalidDateRangeMessage;
             _logger.LogError(request, message);
             return Result.Fail<Unit>(message);
         }

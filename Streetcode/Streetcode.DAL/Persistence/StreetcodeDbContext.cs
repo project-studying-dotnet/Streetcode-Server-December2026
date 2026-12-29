@@ -230,6 +230,8 @@ public class StreetcodeDbContext : DbContext
                 .HasValue<PersonStreetcode>(StreetcodeTypeDiscriminators.StreetcodePersonType)
                 .HasValue<EventStreetcode>(StreetcodeTypeDiscriminators.StreetcodeEventType);
 
+            // EF Core 8+ limits the length of discriminator columns; the existing columns stay nvarchar(max)
+            entity.Property<string>("StreetcodeType").HasMaxLength(-1);
             entity.Property<string>("StreetcodeType").Metadata.SetAfterSaveBehavior(PropertySaveBehavior.Save);
 
             entity.HasMany(d => d.Coordinates)
@@ -307,5 +309,7 @@ public class StreetcodeDbContext : DbContext
             .HasValue<Coordinate>("coordinate_base")
             .HasValue<StreetcodeCoordinate>("coordinate_streetcode")
             .HasValue<ToponymCoordinate>("coordinate_toponym");
+
+        modelBuilder.Entity<Coordinate>().Property<string>("CoordinateType").HasMaxLength(-1);
     }
 }

@@ -110,7 +110,7 @@ public class CreatePositionHandlerTests
     }
 
     [Fact]
-    public async Task Handle_SaveChangesAsyncThrows_ReturnsFailWithExceptionMessageAndLogsError()
+    public async Task Handle_SaveChangesAsyncThrows_PassesTheExceptionOn()
     {
         // Arrange
         const string expectedError = "Database is unavailable";
@@ -124,20 +124,14 @@ public class CreatePositionHandlerTests
             .ThrowsAsync(new InvalidOperationException(expectedError));
 
         // Act
-        var result = await _handler.Handle(query, CancellationToken.None);
+        var act = () => _handler.Handle(query, CancellationToken.None);
 
         // Assert
-        result.IsFailed.Should().BeTrue();
-        result.Errors.Should().ContainSingle()
-            .Which.Message.Should().Be(expectedError);
-        _loggerMock.Verify(logger => logger.LogError(query, expectedError), Times.Once);
-        _mapperMock.Verify(
-            mapper => mapper.Map<PositionDTO>(It.IsAny<object>()),
-            Times.Never);
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(expectedError);
     }
 
     [Fact]
-    public async Task Handle_CreateAsyncThrows_ReturnsFailWithExceptionMessageAndLogsError()
+    public async Task Handle_CreateAsyncThrows_PassesTheExceptionOn()
     {
         // Arrange
         const string expectedError = "Database is unavailable";
@@ -148,14 +142,10 @@ public class CreatePositionHandlerTests
             .ThrowsAsync(new InvalidOperationException(expectedError));
 
         // Act
-        var result = await _handler.Handle(query, CancellationToken.None);
+        var act = () => _handler.Handle(query, CancellationToken.None);
 
         // Assert
-        result.IsFailed.Should().BeTrue();
-        result.Errors.Should().ContainSingle()
-            .Which.Message.Should().Be(expectedError);
-        _loggerMock.Verify(logger => logger.LogError(query, expectedError), Times.Once);
-        _repositoryWrapperMock.Verify(wrapper => wrapper.SaveChangesAsync(), Times.Never);
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage(expectedError);
     }
 
     [Fact]

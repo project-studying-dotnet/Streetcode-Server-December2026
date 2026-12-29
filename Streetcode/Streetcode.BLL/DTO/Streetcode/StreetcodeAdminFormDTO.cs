@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using Streetcode.BLL.DTO.Streetcode.TextContent.Fact;
 using Streetcode.DAL.Enums;
 
 namespace Streetcode.BLL.DTO.Streetcode;
@@ -36,4 +37,6 @@ public class StreetcodeAdminFormDTO
     [Required]
     [MaxLength(50)]
     public string DateString { get; set; } = string.Empty;
+
+    public List<FactUpdateCreateDto> Facts { get; set; } = new();
 }

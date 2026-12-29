@@ -17,14 +17,17 @@ public class StreetcodeProfile : Profile
         CreateMap<StreetcodeContent, StreetcodeShortDTO>().ReverseMap();
 
         CreateMap<StreetcodeContent, StreetcodeAdminFormDTO>(MemberList.None)
+            .ForMember(d => d.Facts, opt => opt.Ignore())
             .ForMember(d => d.StreetcodeType, opt => opt.MapFrom(s => GetStreetcodeType(s)));
 
         CreateMap<PersonStreetcode, StreetcodeAdminFormDTO>()
             .IncludeBase<StreetcodeContent, StreetcodeAdminFormDTO>();
 
-        CreateMap<StreetcodeAdminFormDTO, EventStreetcode>(MemberList.None);
+        CreateMap<StreetcodeAdminFormDTO, EventStreetcode>(MemberList.None)
+            .ForMember(d => d.Facts, opt => opt.Ignore());
 
         CreateMap<StreetcodeAdminFormDTO, PersonStreetcode>(MemberList.None)
+            .ForMember(d => d.Facts, opt => opt.Ignore())
             .ForMember(d => d.FirstName, opt => opt.MapFrom(s =>
                 s.StreetcodeType == StreetcodeType.Person
                     ? s.FirstName ?? string.Empty

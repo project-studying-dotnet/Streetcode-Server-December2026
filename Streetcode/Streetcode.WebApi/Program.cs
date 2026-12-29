@@ -2,6 +2,7 @@ using Hangfire;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Streetcode.BLL.Services.BlobStorageService;
 using Streetcode.WebApi.Extensions;
+using Streetcode.WebApi.Middleware;
 using Streetcode.WebApi.Utils;
 
 namespace Streetcode.WebApi;
@@ -22,6 +23,8 @@ public partial class Program
         builder.Services.ConfigureSerilog(builder);
 
         var app = builder.Build();
+
+        app.UseMiddleware<ExceptionHandlingMiddleware>();
 
         if (app.Environment.EnvironmentName == "Local")
         {

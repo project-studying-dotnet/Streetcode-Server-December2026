@@ -2,6 +2,8 @@ using FluentAssertions;
 using FluentResults;
 using Moq;
 using Streetcode.BLL.DTO.Streetcode;
+using Streetcode.BLL.DTO.Streetcode.TextContent.Fact;
+using Streetcode.BLL.Interfaces.Facts;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.Create;
 using Streetcode.DAL.Entities.Streetcode;
@@ -15,6 +17,7 @@ namespace Streetcode.XUnitTest.MediatR.Streetcode.Streetcode.Create;
 public class CreateStreetcodeHandlerTests
 {
     private readonly Mock<ILoggerService> _logger = new();
+    private readonly Mock<IFactsService> _facts = StreetcodeTestData.Facts();
 
     [Theory]
     [InlineData(StreetcodeType.Person)]
@@ -30,7 +33,7 @@ public class CreateStreetcodeHandlerTests
                 row.Id = 42;
                 return row;
             });
-        CreateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+        CreateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(form), default);
 
@@ -47,7 +50,7 @@ public class CreateStreetcodeHandlerTests
     {
         StreetcodeContent existing = new() { Id = 42, Index = index, TransliterationUrl = url };
         CreateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper, _logger.Object);
+            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(StreetcodeTestData.Form()), default);
 
@@ -63,7 +66,7 @@ public class CreateStreetcodeHandlerTests
         StreetcodeContent first = new() { Id = 1, Index = 824, TransliterationUrl = "another" };
         StreetcodeContent second = new() { Id = 2, Index = 825, TransliterationUrl = "lesia-ukrainka" };
         CreateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(first, second).Object, StreetcodeTestData.Mapper, _logger.Object);
+            StreetcodeTestData.Repositories(first, second).Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(StreetcodeTestData.Form()), default);
 
@@ -79,7 +82,7 @@ public class CreateStreetcodeHandlerTests
     {
         StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
         form.StreetcodeType = null;
-        CreateStreetcodeHandler handler = new(StreetcodeTestData.Repositories().Object, StreetcodeTestData.Mapper, _logger.Object);
+        CreateStreetcodeHandler handler = new(StreetcodeTestData.Repositories().Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(form), default);
 
@@ -88,11 +91,27 @@ public class CreateStreetcodeHandlerTests
     }
 
     [Fact]
+    public async Task Handle_FactsAreRejected_ReturnsErrorWithoutSaving()
+    {
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.Facts.Add(new FactUpdateCreateDto());
+        _facts.Setup(f => f.ApplyChangesAsync(It.IsAny<StreetcodeContent>(), form.Facts))
+            .ReturnsAsync(Result.Fail("Wrong fact"));
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories();
+        CreateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
+
+        Result<int> result = await handler.Handle(new CreateStreetcodeCommand(form), default);
+
+        result.Errors.Should().ContainSingle().Which.Message.Should().Be("Wrong fact");
+        repositories.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_NoChangesSaved_ReturnsFailure()
     {
         Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories();
         repositories.Setup(r => r.SaveChangesAsync()).ReturnsAsync(0);
-        CreateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+        CreateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<int> result = await handler.Handle(new CreateStreetcodeCommand(StreetcodeTestData.Form()), default);
 

@@ -1,8 +1,11 @@
 using System.Linq.Expressions;
 using AutoMapper;
+using FluentResults;
 using Microsoft.EntityFrameworkCore.Query;
 using Moq;
 using Streetcode.BLL.DTO.Streetcode;
+using Streetcode.BLL.DTO.Streetcode.TextContent.Fact;
+using Streetcode.BLL.Interfaces.Facts;
 using Streetcode.BLL.Mapping.Streetcode;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Enums;
@@ -27,6 +30,15 @@ internal static class StreetcodeTestData
         EventStartOrPersonBirthDate = new DateTime(1871, 2, 25),
         DateString = "1871",
     };
+
+    public static Mock<IFactsService> Facts()
+    {
+        Mock<IFactsService> facts = new();
+        facts.Setup(f => f.ApplyChangesAsync(
+                It.IsAny<StreetcodeContent>(), It.IsAny<IReadOnlyCollection<FactUpdateCreateDto>>()))
+            .ReturnsAsync(Result.Ok());
+        return facts;
+    }
 
     public static Mock<IRepositoryWrapper> Repositories(params StreetcodeContent[] rows)
     {

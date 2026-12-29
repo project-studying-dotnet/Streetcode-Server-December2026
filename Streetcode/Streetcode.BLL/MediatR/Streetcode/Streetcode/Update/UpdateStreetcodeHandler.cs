@@ -1,6 +1,7 @@
 using AutoMapper;
 using FluentResults;
 using MediatR;
+using Streetcode.BLL.Interfaces.Facts;
 using Streetcode.BLL.Interfaces.Logging;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Streetcode.DAL.Entities.Streetcode;
@@ -17,15 +18,18 @@ public class UpdateStreetcodeHandler
     private readonly IRepositoryWrapper _repositories;
     private readonly IMapper _mapper;
     private readonly ILoggerService _logger;
+    private readonly IFactsService _factsService;
 
     public UpdateStreetcodeHandler(
         IRepositoryWrapper repositories,
         IMapper mapper,
-        ILoggerService logger)
+        ILoggerService logger,
+        IFactsService factsService)
     {
         _repositories = repositories;
         _mapper = mapper;
         _logger = logger;
+        _factsService = factsService;
     }
 
     public async Task<Result<Unit>> Handle(
@@ -70,6 +74,13 @@ public class UpdateStreetcodeHandler
 
         _mapper.Map(request.Form, tracked);
         tracked.UpdatedAt = DateTime.UtcNow;
+
+        Result factsResult = await _factsService.ApplyChangesAsync(tracked, request.Form.Facts);
+
+        if (factsResult.IsFailed)
+        {
+            return Result.Fail<Unit>(factsResult.Errors);
+        }
 
         Result result = await StreetcodeFormWriter.SaveAsync(_repositories);
 

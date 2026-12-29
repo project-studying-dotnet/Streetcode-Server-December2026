@@ -4,6 +4,8 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Moq;
 using Streetcode.BLL.DTO.Streetcode;
+using Streetcode.BLL.DTO.Streetcode.TextContent.Fact;
+using Streetcode.BLL.Interfaces.Facts;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.Update;
 using Streetcode.DAL.Entities.Streetcode;
@@ -19,6 +21,7 @@ namespace Streetcode.XUnitTest.MediatR.Streetcode.Streetcode.Update;
 public class UpdateStreetcodeHandlerTests
 {
     private readonly Mock<ILoggerService> _logger = new();
+    private readonly Mock<IFactsService> _facts = StreetcodeTestData.Facts();
 
     [Theory]
     [InlineData(StreetcodeType.Event)]
@@ -42,7 +45,7 @@ public class UpdateStreetcodeHandlerTests
             .Callback((StreetcodeContent row) => context.Attach(row));
         StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
         form.StreetcodeType = target;
-        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
 
@@ -74,7 +77,7 @@ public class UpdateStreetcodeHandlerTests
         StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
         form.Title = "Нова назва";
         UpdateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper, _logger.Object);
+            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
 
@@ -97,7 +100,7 @@ public class UpdateStreetcodeHandlerTests
         form.Index = index;
         form.TransliterationUrl = url;
         UpdateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(existing, other).Object, StreetcodeTestData.Mapper, _logger.Object);
+            StreetcodeTestData.Repositories(existing, other).Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
 
@@ -115,7 +118,7 @@ public class UpdateStreetcodeHandlerTests
         PersonStreetcode deleted = Person();
         deleted.Status = StreetcodeStatus.Deleted;
         UpdateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(deleted).Object, StreetcodeTestData.Mapper, _logger.Object);
+            StreetcodeTestData.Repositories(deleted).Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(id, StreetcodeTestData.Form()), default);
 
@@ -131,7 +134,7 @@ public class UpdateStreetcodeHandlerTests
         StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
         form.StreetcodeType = null;
         UpdateStreetcodeHandler handler = new(
-            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper, _logger.Object);
+            StreetcodeTestData.Repositories(existing).Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
 
@@ -141,11 +144,28 @@ public class UpdateStreetcodeHandlerTests
     }
 
     [Fact]
+    public async Task Handle_FactsAreRejected_ReturnsErrorWithoutSaving()
+    {
+        PersonStreetcode existing = Person();
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.Facts.Add(new FactUpdateCreateDto());
+        _facts.Setup(f => f.ApplyChangesAsync(existing, form.Facts))
+            .ReturnsAsync(Result.Fail("Wrong fact"));
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.Errors.Should().ContainSingle().Which.Message.Should().Be("Wrong fact");
+        repositories.Verify(r => r.SaveChangesAsync(), Times.Never);
+    }
+
+    [Fact]
     public async Task Handle_NoChangesSaved_ReturnsFailure()
     {
         Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(Person());
         repositories.Setup(r => r.SaveChangesAsync()).ReturnsAsync(0);
-        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object, _facts.Object);
 
         Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, StreetcodeTestData.Form()), default);
 

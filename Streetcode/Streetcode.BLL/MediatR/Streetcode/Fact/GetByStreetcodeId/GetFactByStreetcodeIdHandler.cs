@@ -1,11 +1,11 @@
 ﻿using AutoMapper;
 using FluentResults;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 using Streetcode.BLL.DTO.Streetcode.TextContent.Fact;
 using Streetcode.BLL.Interfaces.BlobStorage;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Streetcode;
 
 namespace Streetcode.BLL.MediatR.Streetcode.Fact.GetByStreetcodeId;
 
@@ -27,9 +27,7 @@ public class GetFactByStreetcodeIdHandler : IRequestHandler<GetFactByStreetcodeI
     public async Task<Result<IEnumerable<FactDto>>> Handle(GetFactByStreetcodeIdQuery request, CancellationToken cancellationToken)
     {
         var facts = await _repositoryWrapper.FactRepository
-            .GetAllAsync(
-                f => f.StreetcodeId == request.StreetcodeId,
-                include: q => q.Include(f => f.Image!.ImageDetails!));
+            .GetAllBySpecAsync(new FactsByStreetcodeIdSpec(request.StreetcodeId));
 
         if (facts is null)
         {
@@ -38,7 +36,7 @@ public class GetFactByStreetcodeIdHandler : IRequestHandler<GetFactByStreetcodeI
             return Result.Fail(new Error(errorMsg));
         }
 
-        var factDtos = _mapper.Map<IEnumerable<FactDto>>(facts.OrderBy(f => f.Index));
+        var factDtos = _mapper.Map<IEnumerable<FactDto>>(facts);
 
         foreach (var factDto in factDtos.Where(f => f.Image?.BlobName is not null))
         {

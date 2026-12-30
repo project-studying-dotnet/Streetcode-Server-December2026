@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Net;
 using Microsoft.AspNetCore.Mvc;
 using Streetcode.BLL.DTO.AdditionalContent.Filter;
@@ -25,6 +26,11 @@ public class StreetcodeController : BaseApiController
     {
         _environment = environment;
     }
+
+    [BindProperty]
+    [FromHeader(Name = "Origin")]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string? RequestOrigin { get; set; }
 
     [HttpPost]
     public async Task<IActionResult> Create(
@@ -125,7 +131,7 @@ public class StreetcodeController : BaseApiController
             return false;
         }
 
-        return !Request.Headers.TryGetValue("Origin", out var origin) ||
-            (Uri.TryCreate(origin, UriKind.Absolute, out var uri) && uri.IsLoopback);
+        return RequestOrigin is null ||
+            (Uri.TryCreate(RequestOrigin, UriKind.Absolute, out var uri) && uri.IsLoopback);
     }
 }

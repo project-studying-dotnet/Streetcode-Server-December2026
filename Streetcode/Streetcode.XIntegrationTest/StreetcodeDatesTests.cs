@@ -1,3 +1,7 @@
+// <copyright file="StreetcodeDatesTests.cs" company="Streetcode contributors">
+// Copyright (c) Streetcode contributors. Licensed under the MIT license.
+// </copyright>
+
 namespace Streetcode.XIntegrationTest;
 
 using System.Net;
@@ -114,11 +118,11 @@ public class StreetcodeDatesTests
     [Theory]
     [InlineData("Production", "http://localhost:3007")]
     [InlineData("Local", "https://example.org")]
+    [InlineData("Local", "")]
     public async Task Publish_OutsideLocalPreview_IsForbidden(string environment, string origin)
     {
-        using TestServer server = CreateServer(environment: environment);
+        using TestServer server = CreateServer(environment: environment, origin: origin);
         using HttpClient client = server.CreateClient();
-        client.DefaultRequestHeaders.Add("Origin", origin);
         var form = new
         {
             Index = 1,
@@ -236,7 +240,8 @@ public class StreetcodeDatesTests
 
     private static TestServer CreateServer(
         DbContextOptions<StreetcodeDbContext>? options = null,
-        string environment = "Local")
+        string environment = "Local",
+        string? origin = null)
     {
         return new TestServer(new WebHostBuilder()
             .UseEnvironment(environment)
@@ -260,6 +265,11 @@ public class StreetcodeDatesTests
                 app.Use(async (context, next) =>
                 {
                     context.Connection.RemoteIpAddress = IPAddress.Loopback;
+                    if (origin is not null)
+                    {
+                        context.Request.Headers["Origin"] = origin;
+                    }
+
                     await next();
                 });
                 app.UseRouting();

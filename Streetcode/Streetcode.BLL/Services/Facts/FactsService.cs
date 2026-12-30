@@ -13,6 +13,8 @@ namespace Streetcode.BLL.Services.Facts
 {
     public class FactsService : IFactsService
     {
+        private static readonly string[] AllowedImageTypes = { "image/jpeg", "image/png", "image/webp" };
+
         private readonly IRepositoryWrapper _repositoryWrapper;
         private readonly IMapper _mapper;
         private readonly ILoggerService _logger;
@@ -26,6 +28,13 @@ namespace Streetcode.BLL.Services.Facts
 
         public async Task<Result> ApplyChangesAsync(StreetcodeContent streetcode, IReadOnlyCollection<FactUpdateCreateDto> facts)
         {
+            var imagesCheck = await CheckImagesAsync(facts);
+
+            if (imagesCheck.IsFailed)
+            {
+                return imagesCheck;
+            }
+
             var savedFacts = await _repositoryWrapper.FactRepository
                 .GetAllAsync(fact => fact.StreetcodeId == streetcode.Id);
 
@@ -68,6 +77,39 @@ namespace Streetcode.BLL.Services.Facts
 
             await SaveCaptionsAsync(facts);
             await DeleteUnusedImagesAsync(facts, previousImageIds);
+
+            return Result.Ok();
+        }
+
+        private async Task<Result> CheckImagesAsync(IReadOnlyCollection<FactUpdateCreateDto> facts)
+        {
+            var factsWithImage = facts
+                .Where(fact => fact.ModelState != ModelState.Deleted && fact.ImageId is not null)
+                .ToList();
+
+            if (factsWithImage.Count == 0)
+            {
+                return Result.Ok();
+            }
+
+            var imageIds = factsWithImage.Select(fact => fact.ImageId).ToList();
+            var savedImages = await _repositoryWrapper.ImageRepository
+                .GetAllAsync(image => imageIds.Contains(image.Id));
+
+            foreach (var factDto in factsWithImage)
+            {
+                var image = savedImages.FirstOrDefault(image => image.Id == factDto.ImageId);
+
+                if (image is null)
+                {
+                    return LogAndFail(factDto, $"Cannot find an image with id: {factDto.ImageId}");
+                }
+
+                if (!AllowedImageTypes.Contains(image.MimeType, StringComparer.OrdinalIgnoreCase))
+                {
+                    return LogAndFail(factDto, $"The image of a fact must be jpeg, png or webp, but got: {image.MimeType}");
+                }
+            }
 
             return Result.Ok();
         }

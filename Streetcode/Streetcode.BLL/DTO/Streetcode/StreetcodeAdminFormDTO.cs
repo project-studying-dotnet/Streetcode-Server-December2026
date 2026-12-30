@@ -64,9 +64,11 @@ public class StreetcodeAdminFormDTO : IValidatableObject
     // An omitted field preserves the stored date. Explicit null clears it.
     internal bool EndDateSpecified { get; private set; }
 
+    protected virtual StreetcodeDatePrecision? StartPrecisionForValidation => StartDatePrecision;
+
     public IEnumerable<ValidationResult> Validate(ValidationContext validationContext)
     {
-        if (IsEndDateBeforeStart(EventEndOrPersonDeathDate))
+        if (IsEndDateBeforeStart(EventEndOrPersonDeathDate, StartPrecisionForValidation, EndDatePrecision))
         {
             yield return new ValidationResult(
                 InvalidDateRangeMessage,
@@ -74,8 +76,26 @@ public class StreetcodeAdminFormDTO : IValidatableObject
         }
     }
 
-    internal bool IsEndDateBeforeStart(DateTime? endDate)
+    internal bool IsEndDateBeforeStart(
+        DateTime? endDate,
+        StreetcodeDatePrecision? startPrecision,
+        StreetcodeDatePrecision? endPrecision)
     {
-        return endDate?.Date < EventStartOrPersonBirthDate?.Date;
+        if (EventStartOrPersonBirthDate is not DateTime start || endDate is not DateTime end)
+        {
+            return false;
+        }
+
+        var precision = (StreetcodeDatePrecision)Math.Max(
+            (byte)(startPrecision ?? StreetcodeDatePrecision.Day),
+            (byte)(endPrecision ?? StreetcodeDatePrecision.Day));
+        return AtPrecision(end, precision) < AtPrecision(start, precision);
     }
+
+    private static DateTime AtPrecision(DateTime date, StreetcodeDatePrecision precision) => precision switch
+    {
+        StreetcodeDatePrecision.Year => new DateTime(date.Year, 1, 1),
+        StreetcodeDatePrecision.Month => new DateTime(date.Year, date.Month, 1),
+        _ => date.Date,
+    };
 }

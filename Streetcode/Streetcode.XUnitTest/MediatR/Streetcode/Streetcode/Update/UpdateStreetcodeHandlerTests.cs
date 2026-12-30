@@ -183,6 +183,55 @@ public class UpdateStreetcodeHandlerTests
     }
 
     [Fact]
+    public async Task Handle_OmittedEndDateInSameMonth_UsesStoredEndPrecision()
+    {
+        PersonStreetcode existing = Person();
+        existing.EventEndOrPersonDeathDate = new DateTime(1917, 3, 1);
+        existing.EndDatePrecision = StreetcodeDatePrecision.Month;
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.EventStartOrPersonBirthDate = new DateTime(1917, 3, 15);
+        form.StartDatePrecision = StreetcodeDatePrecision.Day;
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.IsSuccess.Should().BeTrue();
+        repositories.Verify(r => r.SaveChangesAsync(), Times.Once);
+        existing.EventEndOrPersonDeathDate.Should().Be(new DateTime(1917, 3, 1));
+        existing.EndDatePrecision.Should().Be(StreetcodeDatePrecision.Month);
+    }
+
+    [Theory]
+    [InlineData(StreetcodeDatePrecision.Year, true)]
+    [InlineData(StreetcodeDatePrecision.Day, false)]
+    public async Task Handle_OmittedStartPrecision_UsesStoredStartPrecision(
+        StreetcodeDatePrecision storedPrecision, bool valid)
+    {
+        PersonStreetcode existing = Person();
+        existing.StartDatePrecision = storedPrecision;
+        var form = new UpdateStreetcodeAdminFormDTO
+        {
+            Index = existing.Index,
+            StreetcodeType = StreetcodeType.Person,
+            Title = existing.Title,
+            TransliterationUrl = existing.TransliterationUrl,
+            DateString = "1917",
+            EventStartOrPersonBirthDate = new DateTime(1917, 3, 15),
+            EventEndOrPersonDeathDate = new DateTime(1917, 3, 1),
+            EndDatePrecision = StreetcodeDatePrecision.Day,
+        };
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.IsSuccess.Should().Be(valid);
+        repositories.Verify(r => r.SaveChangesAsync(), valid ? Times.Once() : Times.Never());
+        existing.StartDatePrecision.Should().Be(storedPrecision);
+    }
+
+    [Fact]
     public async Task Handle_ExplicitNullEndDate_AllowsNewStartAfterOldEnd()
     {
         PersonStreetcode existing = Person();

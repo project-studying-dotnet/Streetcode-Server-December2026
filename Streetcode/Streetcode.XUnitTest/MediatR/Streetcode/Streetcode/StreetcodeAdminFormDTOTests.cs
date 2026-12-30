@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Globalization;
 using FluentAssertions;
 using Streetcode.BLL.DTO.Streetcode;
 using Streetcode.DAL.Enums;
@@ -127,6 +128,29 @@ public class StreetcodeAdminFormDTOTests
         }
 
         InvalidFields(form).Should().Equal(nameof(form.EventEndOrPersonDeathDate));
+    }
+
+    [Theory]
+    [InlineData("1814-05-15", StreetcodeDatePrecision.Day, "1814-01-01", StreetcodeDatePrecision.Year, true)]
+    [InlineData("1917-03-15", StreetcodeDatePrecision.Day, "1917-03-01", StreetcodeDatePrecision.Month, true)]
+    [InlineData("1917-03-15", StreetcodeDatePrecision.Month, "1917-03-01", StreetcodeDatePrecision.Day, true)]
+    [InlineData("1917-03-15", StreetcodeDatePrecision.Day, "1917-02-01", StreetcodeDatePrecision.Month, false)]
+    [InlineData("1814-05-15", StreetcodeDatePrecision.Day, "1813-01-01", StreetcodeDatePrecision.Year, false)]
+    [InlineData("1917-03-15", StreetcodeDatePrecision.Day, "1917-03-01", StreetcodeDatePrecision.Day, false)]
+    public void Validate_DateRange_UsesCoarserPrecision(
+        string start,
+        StreetcodeDatePrecision startPrecision,
+        string end,
+        StreetcodeDatePrecision endPrecision,
+        bool valid)
+    {
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.EventStartOrPersonBirthDate = DateTime.ParseExact(start, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        form.EventEndOrPersonDeathDate = DateTime.ParseExact(end, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        form.StartDatePrecision = startPrecision;
+        form.EndDatePrecision = endPrecision;
+
+        InvalidFields(form).Should().Equal(valid ? Array.Empty<string>() : new[] { nameof(form.EventEndOrPersonDeathDate) });
     }
 
     private static IEnumerable<string> InvalidFields(StreetcodeAdminFormDTO form)

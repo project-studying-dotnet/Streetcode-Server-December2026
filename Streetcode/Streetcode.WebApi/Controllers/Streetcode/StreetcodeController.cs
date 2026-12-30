@@ -50,7 +50,7 @@ public class StreetcodeController : BaseApiController
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(
         int id,
-        [FromBody] StreetcodeAdminFormDTO form,
+        [FromBody] UpdateStreetcodeAdminFormDTO form,
         CancellationToken cancellationToken)
     {
         if (form.Publish && !CanPublishLocally())

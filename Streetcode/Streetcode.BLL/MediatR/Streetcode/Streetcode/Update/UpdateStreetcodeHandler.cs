@@ -57,8 +57,12 @@ public class UpdateStreetcodeHandler
         DateTime? endDate = request.Form.EndDateSpecified
             ? request.Form.EventEndOrPersonDeathDate
             : streetcode.EventEndOrPersonDeathDate;
+        StreetcodeDatePrecision? endPrecision = request.Form.EndDateSpecified
+            ? request.Form.EndDatePrecision
+            : streetcode.EndDatePrecision;
 
-        if (request.Form.IsEndDateBeforeStart(endDate))
+        if (request.Form.IsEndDateBeforeStart(
+            endDate, request.Form.StartDatePrecision ?? streetcode.StartDatePrecision, endPrecision))
         {
             const string message = StreetcodeAdminFormDTO.InvalidDateRangeMessage;
             _logger.LogError(request, message);

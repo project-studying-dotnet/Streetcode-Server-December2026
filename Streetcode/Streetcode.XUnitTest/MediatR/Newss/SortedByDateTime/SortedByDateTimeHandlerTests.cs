@@ -1,7 +1,6 @@
-using System.Linq.Expressions;
+using Ardalis.Specification;
 using AutoMapper;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Query;
 using Moq;
 using Streetcode.BLL.DTO.Media.Images;
 using Streetcode.BLL.DTO.News;
@@ -24,8 +23,7 @@ public class SortedByDateTimeHandlerTests
     private readonly Mock<ILoggerService> _loggerMock = new();
     private readonly SortedByDateTimeHandler _handler;
 
-    private Expression<Func<News, bool>>? _capturedPredicate;
-    private Func<IQueryable<News>, IIncludableQueryable<News, object>>? _capturedInclude;
+    private ISpecification<News>? _capturedSpecification;
 
     public SortedByDateTimeHandlerTests()
     {
@@ -44,8 +42,7 @@ public class SortedByDateTimeHandlerTests
     public async Task Handle_NewsAreUnordered_ReturnsOkWithNewestNewsFirst()
     {
         // Arrange
-        var news = new List<News> { new() { Id = 1 }, new() { Id = 2 }, new() { Id = 3 } };
-        var newsDtos = new List<NewsDTO>
+        var news = new List<News>
         {
             new() { Id = 1, CreationDate = new DateTime(2026, 12, 2) },
             new() { Id = 2, CreationDate = new DateTime(2026, 12, 3) },
@@ -53,7 +50,9 @@ public class SortedByDateTimeHandlerTests
         };
 
         SetupGetAllAsync(news);
-        SetupMapper(news, newsDtos);
+        _mapperMock
+            .Setup(mapper => mapper.Map<IEnumerable<NewsDTO>>(It.IsAny<IEnumerable<News>>()))
+            .Returns((object source) => ((IEnumerable<News>)source).Select(item => new NewsDTO { Id = item.Id }));
 
         // Act
         var result = await _handler.Handle(new SortedByDateTimeQuery(), CancellationToken.None);
@@ -164,27 +163,18 @@ public class SortedByDateTimeHandlerTests
         await _handler.Handle(new SortedByDateTimeQuery(), CancellationToken.None);
 
         // Assert
-        _capturedPredicate.Should().BeNull();
-
-        // Include() does nothing outside a real EF query, so only its presence is checked.
-        _capturedInclude.Should().NotBeNull();
+        _capturedSpecification.Should().NotBeNull();
+        _capturedSpecification!.WhereExpressions.Should().BeEmpty();
+        _capturedSpecification.IncludeExpressions.Should().ContainSingle();
     }
 
     private void SetupGetAllAsync(IEnumerable<News>? news)
     {
-        // Moq expressions cannot omit optional parameters (CS0854), so both are explicit.
         _newsRepositoryMock
-            .Setup(repository => repository.GetAllAsync(
-                It.IsAny<Expression<Func<News, bool>>>(),
-                It.IsAny<Func<IQueryable<News>, IIncludableQueryable<News, object>>>()))
-            .Callback((
-                Expression<Func<News, bool>>? predicate,
-                Func<IQueryable<News>, IIncludableQueryable<News, object>>? include) =>
-            {
-                _capturedPredicate = predicate;
-                _capturedInclude = include;
-            })
-            .ReturnsAsync(news!);
+            .Setup(repository => repository.GetAllBySpecAsync(It.IsAny<ISpecification<News>>()))
+            .Callback((ISpecification<News> specification) => _capturedSpecification = specification)
+            .ReturnsAsync((ISpecification<News> specification) =>
+                news is null ? null! : specification.Evaluate(news));
     }
 
     private void SetupMapper(IEnumerable<News> news, IEnumerable<NewsDTO> newsDtos)

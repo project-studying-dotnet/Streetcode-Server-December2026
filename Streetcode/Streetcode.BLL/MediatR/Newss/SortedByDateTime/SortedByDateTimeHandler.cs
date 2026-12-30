@@ -3,8 +3,8 @@ using FluentResults;
 using MediatR;
 using Streetcode.BLL.DTO.News;
 using Streetcode.BLL.Interfaces.BlobStorage;
-using Microsoft.EntityFrameworkCore;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Newss;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.DTO.AdditionalContent.Subtitles;
 
@@ -27,8 +27,8 @@ namespace Streetcode.BLL.MediatR.Newss.SortedByDateTime
 
         public async Task<Result<List<NewsDTO>>> Handle(SortedByDateTimeQuery request, CancellationToken cancellationToken)
         {
-            var news = await _repositoryWrapper.NewsRepository.GetAllAsync(
-                include: cat => cat.Include(img => img.Image));
+            var news = await _repositoryWrapper.NewsRepository
+                .GetAllBySpecAsync(new NewsSortedByDateSpec());
             if (news == null)
             {
                 const string errorMsg = "There are no news in the database";
@@ -36,7 +36,7 @@ namespace Streetcode.BLL.MediatR.Newss.SortedByDateTime
                 return Result.Fail(errorMsg);
             }
 
-            var newsDTOs = _mapper.Map<IEnumerable<NewsDTO>>(news).OrderByDescending(x => x.CreationDate).ToList();
+            var newsDTOs = _mapper.Map<IEnumerable<NewsDTO>>(news).ToList();
 
             foreach (var dto in newsDTOs)
             {

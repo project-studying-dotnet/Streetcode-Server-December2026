@@ -5,7 +5,7 @@ using Streetcode.BLL.DTO.News;
 using Streetcode.BLL.Interfaces.BlobStorage;
 using Streetcode.DAL.Entities.News;
 using Streetcode.DAL.Repositories.Interfaces.Base;
-using Microsoft.EntityFrameworkCore;
+using Streetcode.DAL.Specifications.Newss;
 using Streetcode.BLL.Interfaces.Logging;
 
 namespace Streetcode.BLL.MediatR.Newss.GetNewsAndLinksByUrl
@@ -27,10 +27,8 @@ namespace Streetcode.BLL.MediatR.Newss.GetNewsAndLinksByUrl
         public async Task<Result<NewsDTOWithURLs>> Handle(GetNewsAndLinksByUrlQuery request, CancellationToken cancellationToken)
         {
             string url = request.url;
-            var newsDTO = _mapper.Map<NewsDTO>(await _repositoryWrapper.NewsRepository.GetFirstOrDefaultAsync(
-                predicate: sc => sc.URL == url,
-                include: scl => scl
-                    .Include(sc => sc.Image)));
+            var newsDTO = _mapper.Map<NewsDTO>(await _repositoryWrapper.NewsRepository
+                .GetFirstOrDefaultBySpecAsync(new NewsByUrlSpec(url)));
 
             if (newsDTO is null)
             {

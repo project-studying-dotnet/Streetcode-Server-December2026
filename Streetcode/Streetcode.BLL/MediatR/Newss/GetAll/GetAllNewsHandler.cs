@@ -4,7 +4,7 @@ using MediatR;
 using Streetcode.BLL.DTO.News;
 using Streetcode.BLL.Interfaces.BlobStorage;
 using Streetcode.DAL.Repositories.Interfaces.Base;
-using Microsoft.EntityFrameworkCore;
+using Streetcode.DAL.Specifications.Newss;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.DTO.AdditionalContent.Subtitles;
 
@@ -27,8 +27,8 @@ namespace Streetcode.BLL.MediatR.Newss.GetAll
 
         public async Task<Result<IEnumerable<NewsDTO>>> Handle(GetAllNewsQuery request, CancellationToken cancellationToken)
         {
-            var news = await _repositoryWrapper.NewsRepository.GetAllAsync(
-                include: cat => cat.Include(img => img.Image));
+            var news = await _repositoryWrapper.NewsRepository
+                .GetAllBySpecAsync(new NewsWithImageSpec());
             if (news == null)
             {
                 const string errorMsg = "There are no news in the database";

@@ -1,20 +1,49 @@
 using Microsoft.AspNetCore.Mvc;
+using Streetcode.BLL.DTO.AdditionalContent.Filter;
 using Streetcode.BLL.DTO.Streetcode;
+using Streetcode.BLL.MediatR.Streetcode.Streetcode.Create;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetAll;
+using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetAllCatalog;
+using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetAllShort;
+using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetAllStreetcodesMainPage;
+using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByFilter;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetById;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByTransliterationUrl;
-using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetAllShort;
-using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetAllCatalog;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetCount;
-using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByFilter;
-using Streetcode.BLL.DTO.AdditionalContent.Filter;
+using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetForEdit;
 using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetShortById;
-using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetAllStreetcodesMainPage;
+using Streetcode.BLL.MediatR.Streetcode.Streetcode.Update;
 
 namespace Streetcode.WebApi.Controllers.Streetcode;
 
 public class StreetcodeController : BaseApiController
 {
+    [HttpPost]
+    public async Task<IActionResult> Create(
+        [FromBody] StreetcodeAdminFormDTO form,
+        CancellationToken cancellationToken)
+    {
+        return HandleResult(
+            await Mediator.Send(new CreateStreetcodeCommand(form), cancellationToken));
+    }
+
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> GetForEdit(int id, CancellationToken cancellationToken)
+    {
+        return HandleResult(
+            await Mediator.Send(new GetStreetcodeForEditQuery(id), cancellationToken));
+    }
+
+    [HttpPut("{id:int}")]
+    public async Task<IActionResult> Update(
+        int id,
+        [FromBody] StreetcodeAdminFormDTO form,
+        CancellationToken cancellationToken)
+    {
+        return HandleResult(
+            await Mediator.Send(new UpdateStreetcodeCommand(id, form), cancellationToken));
+    }
+
     [HttpGet]
     public async Task<IActionResult> GetAll([FromQuery] GetAllStreetcodesRequestDTO request)
     {

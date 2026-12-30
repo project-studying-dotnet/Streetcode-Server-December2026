@@ -214,8 +214,8 @@ public class UpdateStreetcodeHandlerTests
         {
             Index = existing.Index,
             StreetcodeType = StreetcodeType.Person,
-            Title = existing.Title,
-            TransliterationUrl = existing.TransliterationUrl,
+            Title = "Оновлена назва",
+            TransliterationUrl = "updated-streetcode",
             DateString = "1917",
             EventStartOrPersonBirthDate = new DateTime(1917, 3, 15),
             EventEndOrPersonDeathDate = new DateTime(1917, 3, 1),

@@ -92,10 +92,10 @@ public class StreetcodeAdminFormDTO : IValidatableObject
         return AtPrecision(end, precision) < AtPrecision(start, precision);
     }
 
-    private static DateTime AtPrecision(DateTime date, StreetcodeDatePrecision precision) => precision switch
+    private static DateOnly AtPrecision(DateTime date, StreetcodeDatePrecision precision) => precision switch
     {
-        StreetcodeDatePrecision.Year => new DateTime(date.Year, 1, 1),
-        StreetcodeDatePrecision.Month => new DateTime(date.Year, date.Month, 1),
-        _ => date.Date,
+        StreetcodeDatePrecision.Year => new DateOnly(date.Year, 1, 1),
+        StreetcodeDatePrecision.Month => new DateOnly(date.Year, date.Month, 1),
+        _ => DateOnly.FromDateTime(date),
     };
 }

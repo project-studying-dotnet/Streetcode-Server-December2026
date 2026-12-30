@@ -1,7 +1,6 @@
-using System.Linq.Expressions;
+using Ardalis.Specification;
 using AutoMapper;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Query;
 using Moq;
 using Streetcode.BLL.DTO.Streetcode.TextContent;
 using Streetcode.BLL.Interfaces.Logging;
@@ -49,7 +48,7 @@ public class GetAllRelatedTermsByTermIdHandlerTests
             new() { Id = 2, Word = "Слово 2", TermId = 5 }
         };
 
-        SetupGetAllAsync(entities);
+        SetupRelatedTerms(entities);
 
         _mapperMock
             .Setup(mapper => mapper.Map<IEnumerable<RelatedTermDTO>>(entities))
@@ -71,16 +70,11 @@ public class GetAllRelatedTermsByTermIdHandlerTests
     {
         // Arrange
         var query = new GetAllRelatedTermsByTermIdQuery(requestedTermId);
-        Expression<Func<Entity, bool>>? capturedPredicate = null;
+        ISpecification<Entity>? capturedSpecification = null;
 
         _relatedTermRepositoryMock
-            .Setup(repo => repo.GetAllAsync(
-                It.IsAny<Expression<Func<Entity, bool>>>(),
-                It.IsAny<Func<IQueryable<Entity>, IIncludableQueryable<Entity, object>>>()))
-            .Callback((
-                Expression<Func<Entity, bool>> predicate,
-                Func<IQueryable<Entity>, IIncludableQueryable<Entity, object>>? _) =>
-                capturedPredicate = predicate)
+            .Setup(repo => repo.GetAllBySpecAsync(It.IsAny<ISpecification<Entity>>()))
+            .Callback((ISpecification<Entity> specification) => capturedSpecification = specification)
             .ReturnsAsync(Array.Empty<Entity>());
 
         _mapperMock
@@ -91,8 +85,8 @@ public class GetAllRelatedTermsByTermIdHandlerTests
         await _handler.Handle(query, CancellationToken.None);
 
         // Assert
-        capturedPredicate.Should().NotBeNull();
-        capturedPredicate!.Compile()(new Entity { TermId = entityTermId }).Should().Be(expectedMatch);
+        capturedSpecification.Should().NotBeNull();
+        capturedSpecification!.IsSatisfiedBy(new Entity { TermId = entityTermId }).Should().Be(expectedMatch);
     }
 
     [Fact]
@@ -102,7 +96,7 @@ public class GetAllRelatedTermsByTermIdHandlerTests
         const string expectedError = "Cannot get words by term id";
         var query = new GetAllRelatedTermsByTermIdQuery(5);
 
-        SetupGetAllAsync(null);
+        SetupRelatedTerms(null);
 
         // Act
         var result = await _handler.Handle(query, CancellationToken.None);
@@ -122,7 +116,7 @@ public class GetAllRelatedTermsByTermIdHandlerTests
         var query = new GetAllRelatedTermsByTermIdQuery(5);
         var entities = new List<Entity> { new() { Id = 1, Word = "Слово 1", TermId = 5 } };
 
-        SetupGetAllAsync(entities);
+        SetupRelatedTerms(entities);
 
         _mapperMock
             .Setup(mapper => mapper.Map<IEnumerable<RelatedTermDTO>>(entities))
@@ -138,12 +132,10 @@ public class GetAllRelatedTermsByTermIdHandlerTests
         _loggerMock.Verify(logger => logger.LogError(query, expectedError), Times.Once);
     }
 
-    private void SetupGetAllAsync(IEnumerable<Entity>? terms)
+    private void SetupRelatedTerms(IEnumerable<Entity>? terms)
     {
         _relatedTermRepositoryMock
-            .Setup(repo => repo.GetAllAsync(
-                It.IsAny<Expression<Func<Entity, bool>>>(),
-                It.IsAny<Func<IQueryable<Entity>, IIncludableQueryable<Entity, object>>>()))
+            .Setup(repo => repo.GetAllBySpecAsync(It.IsAny<ISpecification<Entity>>()))
             .ReturnsAsync(terms!);
     }
 }

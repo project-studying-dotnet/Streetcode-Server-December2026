@@ -31,10 +31,9 @@ WORKDIR /app
 # App files stay owned by root: the process can read them, not modify them.
 COPY --from=build /app/publish ./
 
-# Non-root cannot bind :80, so listen on 8080.
+# The base image already listens on 8080 (ASPNETCORE_HTTP_PORTS).
 # Blob storage moves from ../../BlobStorageFolder/ (= /) to a writable dir.
-ENV ASPNETCORE_URLS=http://+:8080 \
-    STREETCODE_Blob__BlobStorePath=/app/data/blobs/
+ENV STREETCODE_Blob__BlobStorePath=/app/data/blobs/
 
 # The nuke Clean* targets find Streetcode images by this label.
 LABEL atom="Streetcode"

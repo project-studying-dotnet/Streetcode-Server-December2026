@@ -1,14 +1,15 @@
 using System.Linq.Expressions;
+using Ardalis.Specification;
+using Ardalis.Specification.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Query;
 using MimeKit;
 using Streetcode.DAL.Persistence;
-using Streetcode.DAL.Repositories.Interfaces.Base;
 
 namespace Streetcode.DAL.Repositories.Realizations.Base;
 
-public abstract class RepositoryBase<T> : IRepositoryBase<T>
+public abstract class RepositoryBase<T> : Interfaces.Base.IRepositoryBase<T>
     where T : class
 {
     private readonly StreetcodeDbContext _dbContext;
@@ -131,6 +132,36 @@ public abstract class RepositoryBase<T> : IRepositoryBase<T>
         Func<IQueryable<T>, IIncludableQueryable<T, object>>? include = default)
     {
         return await GetQueryable(predicate, include, selector).FirstOrDefaultAsync();
+    }
+
+    public async Task<IEnumerable<T>> GetAllBySpecAsync(ISpecification<T> specification)
+    {
+        return await ApplySpecification(specification).ToListAsync();
+    }
+
+    public Task<T?> GetFirstOrDefaultBySpecAsync(ISpecification<T> specification)
+    {
+        return ApplySpecification(specification).FirstOrDefaultAsync();
+    }
+
+    public Task<bool> AnyBySpecAsync(ISpecification<T> specification)
+    {
+        return ApplySpecification(specification, evaluateCriteriaOnly: true).AnyAsync();
+    }
+
+    public Task<int> CountBySpecAsync(ISpecification<T> specification)
+    {
+        return ApplySpecification(specification, evaluateCriteriaOnly: true).CountAsync();
+    }
+
+    private IQueryable<T> ApplySpecification(
+        ISpecification<T> specification,
+        bool evaluateCriteriaOnly = false)
+    {
+        return SpecificationEvaluator.Default.GetQuery(
+            _dbContext.Set<T>().AsNoTracking(),
+            specification,
+            evaluateCriteriaOnly);
     }
 
     private IQueryable<T> GetQueryable(

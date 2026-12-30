@@ -111,9 +111,52 @@ public class ExceptionHandlingMiddlewareTests
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
 
+    [Fact]
+    public async Task InvokeAsync_ClientClosedTheRequest_IsNotAnError()
+    {
+        // Arrange
+        _context.RequestAborted = new CancellationToken(canceled: true);
+        var middleware = CreateMiddleware(_ => throw new OperationCanceledException());
+
+        // Act
+        await middleware.InvokeAsync(_context);
+
+        // Assert
+        _context.Response.StatusCode.Should().NotBe(StatusCodes.Status500InternalServerError);
+        _context.Response.Body.Length.Should().Be(0);
+        VerifyLogged(LogLevel.Information, Times.Once());
+        VerifyLogged(LogLevel.Error, Times.Never());
+    }
+
+    [Fact]
+    public async Task InvokeAsync_CanceledWhileClientIsWaiting_Returns500AndLogsTheError()
+    {
+        // Arrange
+        var middleware = CreateMiddleware(_ => throw new OperationCanceledException());
+
+        // Act
+        await middleware.InvokeAsync(_context);
+
+        // Assert
+        _context.Response.StatusCode.Should().Be(StatusCodes.Status500InternalServerError);
+        VerifyLogged(LogLevel.Error, Times.Once());
+    }
+
     private ExceptionHandlingMiddleware CreateMiddleware(RequestDelegate next)
     {
         return new ExceptionHandlingMiddleware(next, _loggerMock.Object);
+    }
+
+    private void VerifyLogged(LogLevel level, Times times)
+    {
+        _loggerMock.Verify(
+            logger => logger.Log(
+                level,
+                It.IsAny<EventId>(),
+                It.IsAny<It.IsAnyType>(),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            times);
     }
 
     private async Task<string> ReadBodyAsync()

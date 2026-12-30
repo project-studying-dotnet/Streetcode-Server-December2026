@@ -20,6 +20,10 @@ public class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            _logger.LogInformation("The client closed the request");
+        }
         catch (Exception exception) when (!context.Response.HasStarted)
         {
             await WriteProblemAsync(context, exception);

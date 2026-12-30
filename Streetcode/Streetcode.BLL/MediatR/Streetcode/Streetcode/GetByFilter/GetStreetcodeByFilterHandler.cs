@@ -6,6 +6,7 @@ using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Entities.Streetcode.TextContent;
 using Streetcode.DAL.Entities.Timeline;
+using Streetcode.DAL.Enums;
 using Streetcode.DAL.Repositories.Interfaces.Base;
 using Streetcode.DAL.Specifications.Media;
 using Streetcode.DAL.Specifications.Streetcode;
@@ -108,7 +109,8 @@ namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByFilter
                 {
                     streetcodeArt.StreetcodeArts.ForEach(art =>
                     {
-                        if (art.Streetcode == null)
+                        // One art can belong to several streetcodes, and some of them may not be published.
+                        if (art.Streetcode?.Status != StreetcodeStatus.Published)
                         {
                             return;
                         }

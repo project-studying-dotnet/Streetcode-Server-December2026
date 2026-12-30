@@ -157,6 +157,26 @@ public class GetStreetcodeByFilterHandlerTests
     }
 
     [Fact]
+    public async Task Handle_ArtBelongsToPublishedAndDraft_ReturnsOnlyPublishedStreetcode()
+    {
+        // Arrange
+        _artRepositoryMock.SetupRows(new[]
+        {
+            new Art
+            {
+                Description = "Козак Мамай",
+                StreetcodeArts = new List<StreetcodeArt> { new() { Streetcode = _draft }, new() { Streetcode = _published } },
+            },
+        });
+
+        // Act
+        var results = await SearchAsync();
+
+        // Assert
+        ShouldBeSingle(results, "Козак Мамай", "art-gallery");
+    }
+
+    [Fact]
     public async Task Handle_NothingMatches_ReturnsOkWithEmptyList()
     {
         // Arrange

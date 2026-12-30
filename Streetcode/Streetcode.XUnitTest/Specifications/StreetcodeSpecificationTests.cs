@@ -4,10 +4,13 @@ using Streetcode.DAL.Entities.AdditionalContent;
 using Streetcode.DAL.Entities.Media.Images;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Entities.Streetcode.TextContent;
+using Streetcode.DAL.Entities.Timeline;
 using Streetcode.DAL.Enums;
 using Streetcode.DAL.Persistence;
 using Streetcode.DAL.Repositories.Realizations.Base;
+using Streetcode.DAL.Specifications.Media;
 using Streetcode.DAL.Specifications.Streetcode;
+using Streetcode.DAL.Specifications.Timeline;
 using Xunit;
 
 namespace Streetcode.XUnitTest.Specifications;
@@ -91,6 +94,20 @@ public class StreetcodeSpecificationTests : IDisposable
         result.Should().ContainSingle().Which.Tag!.Title.Should().Be("Tag 2");
     }
 
+    [Fact]
+    public async Task PublishedStreetcodesContentSpecs_ReturnContentWithStreetcode()
+    {
+        var texts = await _repositories.TextRepository.GetAllBySpecAsync(new TextsOfPublishedStreetcodesSpec());
+        var facts = await _repositories.FactRepository.GetAllBySpecAsync(new FactsOfPublishedStreetcodesSpec());
+        var items = await _repositories.TimelineRepository.GetAllBySpecAsync(new TimelineItemsOfPublishedStreetcodesSpec());
+        var arts = await _repositories.ArtRepository.GetAllBySpecAsync(new ArtsOfPublishedStreetcodesSpec());
+
+        texts.Should().HaveCount(3).And.OnlyContain(text => text.Streetcode != null);
+        facts.Should().HaveCount(3).And.OnlyContain(fact => fact.Streetcode != null);
+        items.Should().HaveCount(3).And.OnlyContain(item => item.Streetcode != null);
+        arts.Should().HaveCount(3).And.OnlyContain(art => art.StreetcodeArts.Single().Streetcode != null);
+    }
+
     public void Dispose()
     {
         _context.Dispose();
@@ -111,6 +128,12 @@ public class StreetcodeSpecificationTests : IDisposable
             Images = new List<Image>
             {
                 new() { BlobName = "image.png", MimeType = "image/png", ImageDetails = new ImageDetails { Alt = $"Alt {id}" } },
+            },
+            Facts = new List<Fact> { new() { Title = "Fact", FactContent = "Content" } },
+            TimelineItems = new List<TimelineItem> { new() { Title = "Item" } },
+            StreetcodeArts = new List<StreetcodeArt>
+            {
+                new() { Art = new Art { Image = new Image { BlobName = "art.png", MimeType = "image/png" } } },
             },
             StreetcodeTagIndices = new List<StreetcodeTagIndex>
             {

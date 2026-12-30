@@ -42,10 +42,10 @@ public static class ServiceCollectionExtensions
     {
         services.AddRepositoryServices();
         services.AddFeatureManagement();
-        var currentAssemblies = AppDomain.CurrentDomain.GetAssemblies();
-        services.AddAutoMapper(_ => { }, currentAssemblies);
-        services.AddMediatR(cfg => cfg.RegisterServicesFromAssemblies(currentAssemblies));
-        services.AddValidatorsFromAssembly(typeof(ValidationBehavior<,>).Assembly);
+        var bllAssembly = typeof(ValidationBehavior<,>).Assembly;
+        services.AddAutoMapper(_ => { }, bllAssembly);
+        services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(bllAssembly));
+        services.AddValidatorsFromAssembly(bllAssembly);
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
         services.AddScoped<IBlobService, BlobService>();

@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Ardalis.Specification;
 using AutoMapper;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore.Query;
@@ -70,9 +71,7 @@ public class GetTextByStreetcodeIdHandlerTests
         result.Value.Should().BeSameAs(textDto);
         _textServiceMock.Verify(service => service.AddTermsTag(originalContent), Times.Once);
         _streetcodeRepositoryMock.Verify(
-            repository => repository.GetFirstOrDefaultAsync(
-                It.IsAny<Expression<Func<StreetcodeContent, bool>>>(),
-                It.IsAny<Func<IQueryable<StreetcodeContent>, IIncludableQueryable<StreetcodeContent, object>>>()),
+            repository => repository.AnyBySpecAsync(It.IsAny<ISpecification<StreetcodeContent>>()),
             Times.Never);
     }
 
@@ -103,7 +102,7 @@ public class GetTextByStreetcodeIdHandlerTests
         var query = new GetTextByStreetcodeIdQuery(StreetcodeId);
 
         SetupTextRepository(null);
-        SetupStreetcodeRepository(null);
+        SetupStreetcodeRepository(false);
 
         // Act
         var result = await _handler.Handle(query, CancellationToken.None);
@@ -121,7 +120,7 @@ public class GetTextByStreetcodeIdHandlerTests
     {
         // Arrange
         SetupTextRepository(null);
-        SetupStreetcodeRepository(new StreetcodeContent { Id = StreetcodeId });
+        SetupStreetcodeRepository(true);
 
         // Act
         var result = await _handler.Handle(new GetTextByStreetcodeIdQuery(StreetcodeId), CancellationToken.None);
@@ -142,7 +141,7 @@ public class GetTextByStreetcodeIdHandlerTests
     {
         // Arrange
         Expression<Func<TextEntity, bool>>? textPredicate = null;
-        Expression<Func<StreetcodeContent, bool>>? streetcodePredicate = null;
+        ISpecification<StreetcodeContent>? streetcodeSpecification = null;
 
         _textRepositoryMock
             .Setup(repository => repository.GetFirstOrDefaultAsync(
@@ -154,14 +153,9 @@ public class GetTextByStreetcodeIdHandlerTests
                 textPredicate = predicate)
             .ReturnsAsync((TextEntity?)null);
         _streetcodeRepositoryMock
-            .Setup(repository => repository.GetFirstOrDefaultAsync(
-                It.IsAny<Expression<Func<StreetcodeContent, bool>>>(),
-                It.IsAny<Func<IQueryable<StreetcodeContent>, IIncludableQueryable<StreetcodeContent, object>>>()))
-            .Callback((
-                Expression<Func<StreetcodeContent, bool>>? predicate,
-                Func<IQueryable<StreetcodeContent>, IIncludableQueryable<StreetcodeContent, object>>? include) =>
-                streetcodePredicate = predicate)
-            .ReturnsAsync((StreetcodeContent?)null);
+            .Setup(repository => repository.AnyBySpecAsync(It.IsAny<ISpecification<StreetcodeContent>>()))
+            .Callback((ISpecification<StreetcodeContent> specification) => streetcodeSpecification = specification)
+            .ReturnsAsync(false);
 
         // Act
         await _handler.Handle(new GetTextByStreetcodeIdQuery(StreetcodeId), CancellationToken.None);
@@ -171,9 +165,9 @@ public class GetTextByStreetcodeIdHandlerTests
         textMatches(new TextEntity { StreetcodeId = StreetcodeId }).Should().BeTrue();
         textMatches(new TextEntity { StreetcodeId = StreetcodeId + 1 }).Should().BeFalse();
 
-        var streetcodeMatches = streetcodePredicate!.Compile();
-        streetcodeMatches(new StreetcodeContent { Id = StreetcodeId }).Should().BeTrue();
-        streetcodeMatches(new StreetcodeContent { Id = StreetcodeId + 1 }).Should().BeFalse();
+        streetcodeSpecification.Should().NotBeNull();
+        streetcodeSpecification!.IsSatisfiedBy(new StreetcodeContent { Id = StreetcodeId }).Should().BeTrue();
+        streetcodeSpecification.IsSatisfiedBy(new StreetcodeContent { Id = StreetcodeId + 1 }).Should().BeFalse();
     }
 
     private void SetupTextRepository(TextEntity? text)
@@ -185,12 +179,10 @@ public class GetTextByStreetcodeIdHandlerTests
             .ReturnsAsync(text);
     }
 
-    private void SetupStreetcodeRepository(StreetcodeContent? streetcode)
+    private void SetupStreetcodeRepository(bool exists)
     {
         _streetcodeRepositoryMock
-            .Setup(repository => repository.GetFirstOrDefaultAsync(
-                It.IsAny<Expression<Func<StreetcodeContent, bool>>>(),
-                It.IsAny<Func<IQueryable<StreetcodeContent>, IIncludableQueryable<StreetcodeContent, object>>>()))
-            .ReturnsAsync(streetcode);
+            .Setup(repository => repository.AnyBySpecAsync(It.IsAny<ISpecification<StreetcodeContent>>()))
+            .ReturnsAsync(exists);
     }
 }

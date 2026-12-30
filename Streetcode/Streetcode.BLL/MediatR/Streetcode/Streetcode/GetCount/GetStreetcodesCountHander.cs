@@ -1,8 +1,7 @@
-﻿using Ardalis.Specification;
-using FluentResults;
+﻿using FluentResults;
 using MediatR;
-using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Streetcode;
 
 namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetCount
 {
@@ -18,9 +17,8 @@ namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetCount
 
         public async Task<Result<int>> Handle(GetStreetcodesCountQuery request, CancellationToken cancellationToken)
         {
-            // An empty specification has no condition, so it counts all streetcodes.
             var count = await _repositoryWrapper.StreetcodeRepository
-                .CountBySpecAsync(new Specification<StreetcodeContent>());
+                .CountBySpecAsync(new PublishedStreetcodesSpec());
 
             return Result.Ok(count);
         }

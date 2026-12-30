@@ -13,7 +13,7 @@ namespace Streetcode.XUnitTest.MediatR.Streetcode.Streetcode.GetCount;
 public class GetStreetcodesCountHanderTests
 {
     [Fact]
-    public async Task Handle_StreetcodesExist_ReturnsNumberOfAllStreetcodes()
+    public async Task Handle_StreetcodesExist_CountsOnlyPublished()
     {
         // Arrange
         var streetcodeRepositoryMock = new Mock<IStreetcodeRepository>();
@@ -27,6 +27,8 @@ public class GetStreetcodesCountHanderTests
         {
             new() { Id = 1, Status = StreetcodeStatus.Published },
             new() { Id = 2, Status = StreetcodeStatus.Draft },
+            new() { Id = 3, Status = StreetcodeStatus.Published },
+            new() { Id = 4, Status = StreetcodeStatus.Deleted },
         });
 
         // Act

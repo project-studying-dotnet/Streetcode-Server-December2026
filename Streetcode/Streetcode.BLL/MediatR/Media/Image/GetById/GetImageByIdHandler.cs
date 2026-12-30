@@ -1,11 +1,11 @@
 ﻿using AutoMapper;
 using FluentResults;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 using Streetcode.BLL.DTO.Media.Images;
 using Streetcode.BLL.Interfaces.BlobStorage;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Media;
 
 namespace Streetcode.BLL.MediatR.Media.Image.GetById;
 
@@ -26,9 +26,8 @@ public class GetImageByIdHandler : IRequestHandler<GetImageByIdQuery, Result<Ima
 
     public async Task<Result<ImageDTO>> Handle(GetImageByIdQuery request, CancellationToken cancellationToken)
     {
-        var image = await _repositoryWrapper.ImageRepository.GetFirstOrDefaultAsync(
-            f => f.Id == request.Id,
-            include: q => q.Include(i => i.ImageDetails) !);
+        var image = await _repositoryWrapper.ImageRepository
+            .GetFirstOrDefaultBySpecAsync(new ImageByIdSpec(request.Id));
 
         if (image is null)
         {

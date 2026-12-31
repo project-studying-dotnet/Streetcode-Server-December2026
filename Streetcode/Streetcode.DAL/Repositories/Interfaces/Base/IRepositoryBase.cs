@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Ardalis.Specification;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Query;
@@ -56,4 +57,12 @@ public interface IRepositoryBase<T>
         Expression<Func<T, T>> selector,
         Expression<Func<T, bool>>? predicate = default,
         Func<IQueryable<T>, IIncludableQueryable<T, object>>? include = default);
+
+    Task<IEnumerable<T>> GetAllBySpecAsync(ISpecification<T> specification);
+
+    Task<T?> GetFirstOrDefaultBySpecAsync(ISpecification<T> specification);
+
+    Task<bool> AnyBySpecAsync(ISpecification<T> specification);
+
+    Task<int> CountBySpecAsync(ISpecification<T> specification);
 }

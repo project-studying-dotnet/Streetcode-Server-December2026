@@ -1,14 +1,16 @@
 using AutoMapper;
 using FluentResults;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
-using MimeKit.Text;
 using Streetcode.BLL.DTO.Streetcode;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Entities.Streetcode.TextContent;
 using Streetcode.DAL.Entities.Timeline;
+using Streetcode.DAL.Enums;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Media;
+using Streetcode.DAL.Specifications.Streetcode;
+using Streetcode.DAL.Specifications.Timeline;
 
 namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByFilter
 {
@@ -29,12 +31,8 @@ namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByFilter
 
             var results = new List<StreetcodeFilterResultDTO>();
 
-            var streetcodes = await _repositoryWrapper.StreetcodeRepository.GetAllAsync(
-                 predicate: x =>
-        (x.Status == DAL.Enums.StreetcodeStatus.Published) &&
-        (x.Title.Contains(searchQuery) ||
-        (x.Alias != null && x.Alias.Contains(searchQuery)) ||
-        x.Teaser.Contains(searchQuery)));
+            var streetcodes = await _repositoryWrapper.StreetcodeRepository
+                .GetAllBySpecAsync(new StreetcodesBySearchQuerySpec(searchQuery));
 
             foreach (var streetcode in streetcodes)
             {
@@ -62,9 +60,10 @@ namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByFilter
                 }
             }
 
-            foreach (var text in await _repositoryWrapper.TextRepository.GetAllAsync(
-    include: i => i.Include(x => x.Streetcode),
-    predicate: x => x.Streetcode.Status == DAL.Enums.StreetcodeStatus.Published))
+            var texts = await _repositoryWrapper.TextRepository
+                .GetAllBySpecAsync(new TextsOfPublishedStreetcodesSpec());
+
+            foreach (var text in texts)
             {
                 if (text.Title.Contains(searchQuery, StringComparison.OrdinalIgnoreCase))
                 {
@@ -78,9 +77,10 @@ namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByFilter
                 }
             }
 
-            foreach (var fact in await _repositoryWrapper.FactRepository.GetAllAsync(
-    include: i => i.Include(x => x.Streetcode),
-    predicate: x => x.Streetcode.Status == DAL.Enums.StreetcodeStatus.Published))
+            var facts = await _repositoryWrapper.FactRepository
+                .GetAllBySpecAsync(new FactsOfPublishedStreetcodesSpec());
+
+            foreach (var fact in facts)
             {
                 if (fact.Title.Contains(searchQuery, StringComparison.OrdinalIgnoreCase) || fact.FactContent.Contains(searchQuery, StringComparison.OrdinalIgnoreCase))
                 {
@@ -88,9 +88,10 @@ namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByFilter
                 }
             }
 
-            foreach (var timelineItem in await _repositoryWrapper.TimelineRepository.GetAllAsync(
-                include: i => i.Include(x => x.Streetcode),
-                predicate: x => x.Streetcode.Status == DAL.Enums.StreetcodeStatus.Published))
+            var timelineItems = await _repositoryWrapper.TimelineRepository
+                .GetAllBySpecAsync(new TimelineItemsOfPublishedStreetcodesSpec());
+
+            foreach (var timelineItem in timelineItems)
             {
                 if (timelineItem.Title.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)
                     || (!string.IsNullOrEmpty(timelineItem.Description) && timelineItem.Description.Contains(searchQuery, StringComparison.OrdinalIgnoreCase)))
@@ -99,15 +100,17 @@ namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetByFilter
                 }
             }
 
-            foreach (var streetcodeArt in await _repositoryWrapper.ArtRepository.GetAllAsync(
-            include: i => i.Include(x => x.StreetcodeArts),
-            predicate: x => x.StreetcodeArts.Any(art => art.Streetcode != null && art.Streetcode.Status == DAL.Enums.StreetcodeStatus.Published)))
+            var arts = await _repositoryWrapper.ArtRepository
+                .GetAllBySpecAsync(new ArtsOfPublishedStreetcodesSpec());
+
+            foreach (var streetcodeArt in arts)
             {
                 if (!string.IsNullOrEmpty(streetcodeArt.Description) && streetcodeArt.Description.Contains(searchQuery, StringComparison.OrdinalIgnoreCase))
                 {
                     streetcodeArt.StreetcodeArts.ForEach(art =>
                     {
-                        if (art.Streetcode == null)
+                        // One art can belong to several streetcodes, and some of them may not be published.
+                        if (art.Streetcode?.Status != StreetcodeStatus.Published)
                         {
                             return;
                         }

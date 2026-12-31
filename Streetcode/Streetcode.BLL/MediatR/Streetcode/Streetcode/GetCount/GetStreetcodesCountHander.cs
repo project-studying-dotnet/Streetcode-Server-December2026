@@ -1,15 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using AutoMapper;
-using FluentResults;
+﻿using FluentResults;
 using MediatR;
-using Streetcode.BLL.DTO.Streetcode;
-using Streetcode.BLL.Interfaces.Logging;
-using Streetcode.BLL.MediatR.Streetcode.Streetcode.GetAllShort;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Streetcode;
 
 namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetCount
 {
@@ -17,26 +9,18 @@ namespace Streetcode.BLL.MediatR.Streetcode.Streetcode.GetCount
         Result<int>>
     {
         private readonly IRepositoryWrapper _repositoryWrapper;
-        private readonly ILoggerService _logger;
 
-        public GetStreetcodesCountHander(IRepositoryWrapper repositoryWrapper, IMapper mapper, ILoggerService logger)
+        public GetStreetcodesCountHander(IRepositoryWrapper repositoryWrapper)
         {
             _repositoryWrapper = repositoryWrapper;
-            _logger = logger;
         }
 
         public async Task<Result<int>> Handle(GetStreetcodesCountQuery request, CancellationToken cancellationToken)
         {
-            var streetcodes = await _repositoryWrapper.StreetcodeRepository.GetAllAsync();
+            var count = await _repositoryWrapper.StreetcodeRepository
+                .CountBySpecAsync(new PublishedStreetcodesSpec());
 
-            if (streetcodes != null)
-            {
-                return Result.Ok(streetcodes.Count());
-            }
-
-            const string errorMsg = "No streetcodes exist now";
-            _logger.LogError(request, errorMsg);
-            return Result.Fail(errorMsg);
+            return Result.Ok(count);
         }
     }
 }

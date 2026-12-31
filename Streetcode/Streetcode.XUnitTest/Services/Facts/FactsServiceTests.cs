@@ -36,6 +36,8 @@ public class FactsServiceTests
 
     public FactsServiceTests()
     {
+        _savedImages.Add(new Image { Id = 10, MimeType = "image/png" });
+
         _repositoryWrapperMock
             .Setup(wrapper => wrapper.FactRepository)
             .Returns(_factRepositoryMock.Object);
@@ -328,13 +330,14 @@ public class FactsServiceTests
         var factDto = CreateFactDto(ModelState.Updated);
         factDto.Id = savedFact.Id;
         factDto.ImageId = 11;
+        _savedImages.Add(new Image { Id = 11, MimeType = "image/png" });
 
         // Act
         await _service.ApplyChangesAsync(new StreetcodeContent { Id = 1 }, new[] { factDto });
 
         // Assert
         savedFact.ImageId.Should().Be(11);
-        _savedImages.Should().BeEmpty();
+        _savedImages.Should().ContainSingle().Which.Id.Should().Be(11);
     }
 
     [Fact]
@@ -404,12 +407,62 @@ public class FactsServiceTests
         secondFact.Index.Should().Be(1);
     }
 
+    [Theory]
+    [InlineData("image/jpeg", true)]
+    [InlineData("image/png", true)]
+    [InlineData("image/webp", true)]
+    [InlineData("image/gif", false)]
+    public async Task ApplyChangesAsync_ImageFormat_AcceptsOnlyAllowedTypes(string mimeType, bool isValid)
+    {
+        // Arrange
+        _savedImages.Single().MimeType = mimeType;
+        var streetcode = new StreetcodeContent();
+
+        // Act
+        var result = await _service.ApplyChangesAsync(streetcode, new[] { CreateFactDto(ModelState.Created) });
+
+        // Assert
+        result.IsSuccess.Should().Be(isValid);
+        streetcode.Facts.Should().HaveCount(isValid ? 1 : 0);
+    }
+
+    [Fact]
+    public async Task ApplyChangesAsync_ImageDoesNotExist_ReturnsAndLogsError()
+    {
+        // Arrange
+        const string errorMsg = "Cannot find an image with id: 99";
+        var factDto = CreateFactDto(ModelState.Created);
+        factDto.ImageId = 99;
+
+        // Act
+        var result = await _service.ApplyChangesAsync(new StreetcodeContent(), new[] { factDto });
+
+        // Assert
+        result.Errors.Should().ContainSingle().Which.Message.Should().Be(errorMsg);
+        _loggerMock.Verify(logger => logger.LogError(factDto, errorMsg), Times.Once);
+    }
+
+    [Fact]
+    public async Task ApplyChangesAsync_DeletedFactWithWrongImage_IgnoresImageFormat()
+    {
+        // Arrange
+        var savedFact = SaveFactWithImage();
+        savedFact.Image!.MimeType = "image/gif";
+        var factDto = CreateFactDto(ModelState.Deleted);
+        factDto.Id = savedFact.Id;
+
+        // Act
+        var result = await _service.ApplyChangesAsync(new StreetcodeContent { Id = 1 }, new[] { factDto });
+
+        // Assert
+        result.IsSuccess.Should().BeTrue();
+    }
+
     private FactEntity SaveFactWithImage()
     {
-        var image = new Image { Id = 10 };
+        var image = _savedImages.Single();
         var fact = new FactEntity { Id = 5, StreetcodeId = 1, ImageId = 10, Image = image };
         image.Facts.Add(fact);
-        _savedImages.Add(image);
         _savedFacts.Add(fact);
 
         return fact;

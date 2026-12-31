@@ -1,14 +1,13 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
-		<TargetFramework>net6.0</TargetFramework>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<Nullable>enable</Nullable>
 		<CodeAnalysisRuleSet>../settings.ruleset</CodeAnalysisRuleSet>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<PackageReference Include="AutoMapper" Version="12.0.0" />
+		<PackageReference Include="AutoMapper" Version="16.3.0" />
 		<PackageReference Include="coverlet.collector" Version="3.2.0">
 			<PrivateAssets>all</PrivateAssets>
 			<IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
@@ -20,16 +19,6 @@
 		<PackageReference Include="FluentAssertions" Version="[6.12.0,8.0.0)" />
 		<PackageReference Include="FluentAssertions.AspNetCore.Mvc" Version="4.2.0" />
 		<PackageReference Include="Ical.Net" Version="4.2.0" />
-		<PackageReference Include="Microsoft.AspNetCore.Mvc.Abstractions" Version="2.2.0" />
-		<PackageReference Include="Microsoft.AspNetCore.Mvc.ViewFeatures" Version="2.2.0" />
-		<PackageReference Include="Microsoft.Extensions.Caching.Abstractions" Version="7.0.0" />
-		<PackageReference Include="Microsoft.Extensions.Caching.Memory" Version="7.0.0" />
-		<PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" Version="7.0.0" />
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="7.0.0" />
-		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="7.0.0" />
-		<PackageReference Include="Microsoft.Extensions.Logging" Version="7.0.0" />
-		<PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="7.0.0" />
-		<PackageReference Include="Microsoft.IdentityModel.Abstractions" Version="6.30.0" />
 		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.4.0" />
 		<PackageReference Include="Moq" Version="4.18.3" />
 		<PackageReference Include="StyleCop.Analyzers" Version="1.1.118">
@@ -46,6 +35,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\Streetcode.BLL\Streetcode.BLL.csproj" />
 		<ProjectReference Include="..\Streetcode.DAL\Streetcode.DAL.csproj" />
+		<ProjectReference Include="..\Streetcode.WebApi\Streetcode.WebApi.csproj" />
 	</ItemGroup>
 
 </Project>

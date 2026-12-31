@@ -20,7 +20,7 @@ pipeline {
 
   environment {
     // Same SDK as the build stage of the API Dockerfile
-    DOTNET_SDK_IMAGE = 'mcr.microsoft.com/dotnet/sdk:6.0'
+    DOTNET_SDK_IMAGE = 'mcr.microsoft.com/dotnet/sdk:10.0'
     IMAGE = "streetcode-api:ci-${env.BUILD_NUMBER}"
     WEB_IMAGE = "streetcode-web:ci-${env.BUILD_NUMBER}"
     // Client branch baked into the web image
@@ -69,19 +69,9 @@ pipeline {
         // Full HIGH/CRITICAL report as an artifact
         sh 'trivy image --no-progress --scanners vuln --severity HIGH,CRITICAL --format table --output trivy-report.txt "$IMAGE"'
         sh 'trivy image --no-progress --scanners vuln --severity HIGH,CRITICAL --format table --output trivy-report-web.txt "$WEB_IMAGE"'
-        script {
-          // Gate: fixable CRITICAL findings mark the build UNSTABLE (yellow),
-          // not FAILED, until the .NET 6 base image is upgraded (#9).
-          def critical = sh(
-            returnStatus: true,
-            script: 'trivy image --no-progress --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --format table "$IMAGE"'
-          )
-          if (critical != 0) {
-            unstable('Trivy: fixable CRITICAL vulnerabilities in the image, see trivy-report.txt')
-          }
-          // The web image has no legacy base: fixable CRITICAL fails the build
-          sh 'trivy image --no-progress --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --format table "$WEB_IMAGE"'
-        }
+        // Gate: a fixable CRITICAL in either image fails the build
+        sh 'trivy image --no-progress --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --format table "$IMAGE"'
+        sh 'trivy image --no-progress --scanners vuln --severity CRITICAL --ignore-unfixed --exit-code 1 --format table "$WEB_IMAGE"'
       }
     }
 

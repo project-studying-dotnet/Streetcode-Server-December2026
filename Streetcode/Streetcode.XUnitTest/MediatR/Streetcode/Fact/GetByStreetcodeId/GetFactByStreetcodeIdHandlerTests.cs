@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using AutoMapper;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore.Query;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Streetcode.BLL.Interfaces.BlobStorage;
 using Streetcode.BLL.Interfaces.Logging;
@@ -32,12 +33,14 @@ public class GetFactByStreetcodeIdHandlerTests
             .Setup(wrapper => wrapper.FactRepository)
             .Returns(_factRepositoryMock.Object);
 
-        var mapper = new MapperConfiguration(config =>
-        {
-            config.AddProfile<FactProfile>();
-            config.AddProfile<ImageProfile>();
-            config.AddProfile<ImageDetailsProfile>();
-        }).CreateMapper();
+        var mapper = new MapperConfiguration(
+            config =>
+            {
+                config.AddProfile<FactProfile>();
+                config.AddProfile<ImageProfile>();
+                config.AddProfile<ImageDetailsProfile>();
+            },
+            NullLoggerFactory.Instance).CreateMapper();
 
         _handler = new GetFactByStreetcodeIdHandler(
             _repositoryWrapperMock.Object,

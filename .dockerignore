@@ -2,6 +2,7 @@
 # Everything else (.git, .env, houses.zip, images, CI files) stays out.
 **
 !Streetcode/
+!Directory.Build.props
 
 # Build output and IDE state from a developer machine
 Streetcode/**/bin/

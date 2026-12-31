@@ -130,7 +130,7 @@ switch to it. `jenkins-profile.sh detach` takes the profile off again.
 
 Then set `EB_DEPLOY = 'true'` in the `Jenkinsfile` (a PR to `dev`). Every
 green build runs: build and test → API and web images → Trivy (fixable
-CRITICAL fails the web image, marks the API unstable) → push to ECR →
+CRITICAL in either image fails the build) → push to ECR →
 bundle to S3 → `update-environment` → check that the environment runs the
 new version and every load balancer target is healthy.
 

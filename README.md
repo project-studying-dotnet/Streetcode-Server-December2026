@@ -56,7 +56,7 @@ The backend for Streetcode.
 
 ### Prerequisites
 
-- [ASP.NET Core Runtime 6.0.12](https://dotnet.microsoft.com/en-us/download/dotnet/6.0)
+- [.NET SDK 10.0](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
 - [Microsoft SQL Server 2017 or later](https://www.microsoft.com/en-us/sql-server/sql-server-downloads)
 - [NUKE Build 6.2.1 or later](https://nuke.build/)
 
@@ -266,7 +266,7 @@ These contributors started the Streetcode project.
 
 ## FAQ
 
-**Can't install .NET Core 6.0.0 or later in Visual Studio?** Try [Visual Studio 2022](https://visualstudio.microsoft.com/ru/free-developer-offers/).
+**Can't build for .NET 10 in Visual Studio?** Update to [Visual Studio 2026](https://visualstudio.microsoft.com/downloads/).
 
 ## Support
 

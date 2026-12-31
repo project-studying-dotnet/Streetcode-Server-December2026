@@ -4,7 +4,7 @@ using MediatR;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.Services.Logging;
 using Streetcode.DAL.Persistence;
@@ -42,10 +42,10 @@ public static class ServiceCollectionExtensions
     {
         services.AddRepositoryServices();
         services.AddFeatureManagement();
-        var currentAssemblies = AppDomain.CurrentDomain.GetAssemblies();
-        services.AddAutoMapper(currentAssemblies);
-        services.AddMediatR(currentAssemblies);
-        services.AddValidatorsFromAssembly(typeof(ValidationBehavior<,>).Assembly);
+        var bllAssembly = typeof(ValidationBehavior<,>).Assembly;
+        services.AddAutoMapper(_ => { }, bllAssembly);
+        services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(bllAssembly));
+        services.AddValidatorsFromAssembly(bllAssembly);
         services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehavior<,>));
 
         services.AddScoped<IBlobService, BlobService>();

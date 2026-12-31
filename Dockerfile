@@ -1,7 +1,6 @@
 # syntax=docker/dockerfile:1
 # Streetcode API — multi-stage build, non-root runtime.
-# .NET 6 is EOL since 2024-11-12; the version bump is tracked in #9.
-ARG DOTNET_VERSION=6.0
+ARG DOTNET_VERSION=10.0
 
 # ---- build: restore (cached layer) -> publish Release ----
 FROM mcr.microsoft.com/dotnet/sdk:${DOTNET_VERSION} AS build
@@ -9,7 +8,7 @@ WORKDIR /src
 
 # Only the project files first, so `dotnet restore` is cached
 # until a dependency changes.
-COPY Streetcode/settings.ruleset ./
+COPY Directory.Build.props Streetcode/settings.ruleset ./
 COPY Streetcode/Streetcode.WebApi/Streetcode.WebApi.csproj Streetcode.WebApi/
 COPY Streetcode/Streetcode.BLL/Streetcode.BLL.csproj Streetcode.BLL/
 COPY Streetcode/Streetcode.DAL/Streetcode.DAL.csproj Streetcode.DAL/
@@ -23,12 +22,10 @@ RUN dotnet publish Streetcode.WebApi/Streetcode.WebApi.csproj \
 # ---- runtime: ASP.NET only, no SDK, no curl/gpg ----
 FROM mcr.microsoft.com/dotnet/aspnet:${DOTNET_VERSION} AS runtime
 
-# .NET 6 images have no built-in non-root user, so create one.
-RUN groupadd --system --gid 10001 app \
- && useradd --system --uid 10001 --gid app --no-create-home \
-      --shell /usr/sbin/nologin app \
- && mkdir -p /app/data/blobs \
- && chown -R app:app /app/data
+# The image has its own non-root user (app, 1654), but the blobs already
+# stored on EFS belong to 10001 (deploy/eb), so keep that id.
+RUN mkdir -p /app/data/blobs \
+ && chown -R 10001:10001 /app/data
 
 WORKDIR /app
 # App files stay owned by root: the process can read them, not modify them.

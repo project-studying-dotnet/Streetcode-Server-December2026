@@ -1,9 +1,9 @@
 ﻿using System.Text;
 using System.Text.RegularExpressions;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Streetcode.BLL.Interfaces.Text;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Streetcode;
 
 namespace Streetcode.BLL.Services.Text
 {
@@ -90,9 +90,7 @@ namespace Streetcode.BLL.Services.Text
         private async Task<string> AddRelatedAsync(string clearedWord)
         {
             var relatedTerm = await _repositoryWrapper.RelatedTermRepository
-                .GetFirstOrDefaultAsync(
-                rt => rt.Word.ToLower().Equals(clearedWord.ToLower()),
-                rt => rt.Include(rt => rt.Term));
+                .GetFirstOrDefaultBySpecAsync(new RelatedTermByWordSpec(clearedWord));
 
             if (relatedTerm == null || relatedTerm.Term == null || CheckInBuffer(relatedTerm.TermId))
             {

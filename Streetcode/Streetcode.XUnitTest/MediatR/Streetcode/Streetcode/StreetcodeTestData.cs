@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using AutoMapper;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.EntityFrameworkCore.Query;
 using Moq;
 using Streetcode.BLL.DTO.Streetcode;
@@ -14,7 +15,8 @@ namespace Streetcode.XUnitTest.MediatR.Streetcode.Streetcode;
 internal static class StreetcodeTestData
 {
     public static IMapper Mapper { get; } = new MapperConfiguration(
-        config => config.AddProfile<StreetcodeProfile>()).CreateMapper();
+        config => config.AddProfile<StreetcodeProfile>(),
+        NullLoggerFactory.Instance).CreateMapper();
 
     public static StreetcodeAdminFormDTO Form() => new()
     {

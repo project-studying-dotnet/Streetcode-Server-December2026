@@ -88,7 +88,7 @@ delete stored files that no database record refers to.
 
 | Area | Current state |
 |---|---|
-| Platform | .NET 6, MS SQL Server |
+| Platform | .NET 10, MS SQL Server |
 | Availability (staging) | two or more instances behind a load balancer, rolling deploys |
 | Stored files | encrypted with AES before they are written |
 | Configuration | secrets only in environment variables |
@@ -100,7 +100,6 @@ delete stored files that no database record refers to.
 
 - Authentication and authorization are not implemented. The team staging is
   protected by GitHub sign-in in front of the application.
-- .NET 6 is out of support; the upgrade is tracked in the repository issues.
 - The API only applies migrations at start, so a new database has no content.
 
 ## Open questions

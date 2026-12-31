@@ -1,11 +1,12 @@
 using AutoMapper;
 using FluentResults;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 using Streetcode.BLL.DTO.AdditionalContent.Subtitles;
 using Streetcode.BLL.DTO.Partners;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Partners;
+using Streetcode.DAL.Specifications.Streetcode;
 
 namespace Streetcode.BLL.MediatR.Partners.GetByStreetcodeId;
 
@@ -24,10 +25,10 @@ public class GetPartnersByStreetcodeIdHandler : IRequestHandler<GetPartnersByStr
 
     public async Task<Result<IEnumerable<PartnerDTO>>> Handle(GetPartnersByStreetcodeIdQuery request, CancellationToken cancellationToken)
     {
-        var streetcode = await _repositoryWrapper.StreetcodeRepository
-            .GetSingleOrDefaultAsync(st => st.Id == request.StreetcodeId);
+        var streetcodeExists = await _repositoryWrapper.StreetcodeRepository
+            .AnyBySpecAsync(new StreetcodeByIdSpec(request.StreetcodeId));
 
-        if (streetcode is null)
+        if (!streetcodeExists)
         {
             string errorMsg = $"Cannot find any partners with corresponding streetcode id: {request.StreetcodeId}";
             _logger.LogError(request, errorMsg);
@@ -35,9 +36,7 @@ public class GetPartnersByStreetcodeIdHandler : IRequestHandler<GetPartnersByStr
         }
 
         var partners = await _repositoryWrapper.PartnersRepository
-            .GetAllAsync(
-                predicate: p => p.Streetcodes.Any(sc => sc.Id == streetcode.Id) || p.IsVisibleEverywhere,
-                include: p => p.Include(pl => pl.PartnerSourceLinks));
+            .GetAllBySpecAsync(new PartnersForStreetcodeSpec(request.StreetcodeId));
 
         if (partners is null)
         {

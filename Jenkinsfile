@@ -20,7 +20,7 @@ pipeline {
 
   environment {
     // Same SDK as the build stage of the API Dockerfile
-    DOTNET_SDK_IMAGE = 'mcr.microsoft.com/dotnet/sdk:6.0'
+    DOTNET_SDK_IMAGE = 'mcr.microsoft.com/dotnet/sdk:10.0'
     IMAGE = "streetcode-api:ci-${env.BUILD_NUMBER}"
     WEB_IMAGE = "streetcode-web:ci-${env.BUILD_NUMBER}"
     // Client branch baked into the web image

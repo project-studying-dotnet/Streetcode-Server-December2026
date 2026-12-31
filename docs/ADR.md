@@ -9,14 +9,14 @@ reasons for ADR-001 to ADR-005 are inferred and need confirmation.
 Project issue #77 plans one file per decision in `docs/adr/`. These records can
 be split that way after review.
 
-## ADR-001: Layered solution on ASP.NET Core 6
+## ADR-001: Layered solution on ASP.NET Core 10
 
 - **Status:** in use, reason inferred.
 - **Context:** the backend serves a separate web client over HTTP.
-- **Decision:** an ASP.NET Core 6 Web API split into `WebApi` (HTTP), `BLL`
+- **Decision:** an ASP.NET Core 10 Web API split into `WebApi` (HTTP), `BLL`
   (application logic) and `DAL` (data access).
-- **Consequences:** clear dependency direction. .NET 6 is out of support, so
-  an upgrade is needed.
+- **Consequences:** clear dependency direction. .NET 10 (LTS) is supported
+  until November 2028.
 
 ## ADR-002: Commands and queries with MediatR
 

@@ -2,6 +2,7 @@
 using AutoMapper;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore.Query;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Repositories.Interfaces;
 using Streetcode.BLL.DTO.Media.Images;
@@ -79,12 +80,14 @@ public class FactsServiceTests
             .Setup(repository => repository.DeleteRange(It.IsAny<IEnumerable<Image>>()))
             .Callback((IEnumerable<Image> images) => _savedImages.RemoveAll(image => images.Contains(image)));
 
-        var mapper = new MapperConfiguration(config =>
-        {
-            config.AddProfile<FactProfile>();
-            config.AddProfile<ImageProfile>();
-            config.AddProfile<ImageDetailsProfile>();
-        }).CreateMapper();
+        var mapper = new MapperConfiguration(
+            config =>
+            {
+                config.AddProfile<FactProfile>();
+                config.AddProfile<ImageProfile>();
+                config.AddProfile<ImageDetailsProfile>();
+            },
+            NullLoggerFactory.Instance).CreateMapper();
 
         _service = new FactsService(_repositoryWrapperMock.Object, mapper, _loggerMock.Object);
     }

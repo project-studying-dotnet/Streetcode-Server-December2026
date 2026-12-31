@@ -1,10 +1,10 @@
 ﻿using AutoMapper;
 using FluentResults;
 using MediatR;
-using Microsoft.EntityFrameworkCore;
 using Streetcode.BLL.DTO.Partners;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Partners;
 
 namespace Streetcode.BLL.MediatR.Partners.GetById;
 
@@ -25,10 +25,7 @@ public class GetPartnerByIdHandler : IRequestHandler<GetPartnerByIdQuery, Result
     {
         var partner = await _repositoryWrapper
             .PartnersRepository
-            .GetSingleOrDefaultAsync(
-                predicate: p => p.Id == request.Id,
-                include: p => p
-                    .Include(pl => pl.PartnerSourceLinks));
+            .GetFirstOrDefaultBySpecAsync(new PartnerByIdSpec(request.Id));
 
         if (partner is null)
         {

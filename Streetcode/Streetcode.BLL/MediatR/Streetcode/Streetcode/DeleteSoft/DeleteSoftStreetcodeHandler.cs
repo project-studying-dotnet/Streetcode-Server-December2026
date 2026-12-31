@@ -25,7 +25,7 @@ public class DeleteSoftStreetcodeHandler : IRequestHandler<DeleteSoftStreetcodeC
         {
             string errorMsg = $"Cannot find a streetcode with corresponding categoryId: {request.Id}";
             _logger.LogError(request, errorMsg);
-            throw new ArgumentNullException(errorMsg);
+            return Result.Fail(new Error(errorMsg));
         }
 
         streetcode.Status = DAL.Enums.StreetcodeStatus.Deleted;

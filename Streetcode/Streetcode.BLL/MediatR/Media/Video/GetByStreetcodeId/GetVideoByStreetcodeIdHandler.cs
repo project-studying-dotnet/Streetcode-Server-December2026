@@ -6,8 +6,8 @@ using Streetcode.BLL.DTO.Media.Audio;
 using Streetcode.BLL.DTO.Media.Video;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.MediatR.ResultVariations;
-using Streetcode.DAL.Entities.Streetcode;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Streetcode;
 
 namespace Streetcode.BLL.MediatR.Media.Video.GetByStreetcodeId;
 
@@ -30,8 +30,10 @@ public class GetVideoByStreetcodeIdHandler : IRequestHandler<GetVideoByStreetcod
             .GetFirstOrDefaultAsync(video => video.StreetcodeId == request.StreetcodeId);
         if(video == null)
         {
-            StreetcodeContent? streetcode = await _repositoryWrapper.StreetcodeRepository.GetFirstOrDefaultAsync(x => x.Id == request.StreetcodeId);
-            if (streetcode is null)
+            var streetcodeExists = await _repositoryWrapper.StreetcodeRepository
+                .AnyBySpecAsync(new StreetcodeByIdSpec(request.StreetcodeId));
+
+            if (!streetcodeExists)
             {
                 string errorMsg = $"Streetcode with id: {request.StreetcodeId} doesn`t exist";
                 _logger.LogError(request, errorMsg);

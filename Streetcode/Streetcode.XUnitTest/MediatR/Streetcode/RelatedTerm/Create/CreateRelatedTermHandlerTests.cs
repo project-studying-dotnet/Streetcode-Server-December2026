@@ -1,7 +1,6 @@
-using System.Linq.Expressions;
+using Ardalis.Specification;
 using AutoMapper;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Query;
 using Moq;
 using Streetcode.BLL.DTO.Streetcode.TextContent;
 using Streetcode.BLL.Interfaces.Logging;
@@ -46,7 +45,7 @@ public class CreateRelatedTermHandlerTests
             .Setup(mapper => mapper.Map<Entity>(inputDto))
             .Returns(entity);
 
-        SetupGetAllAsync(Enumerable.Empty<Entity>());
+        SetupRelatedTermExists(false);
 
         _relatedTermRepositoryMock
             .Setup(repo => repo.Create(entity))
@@ -107,34 +106,7 @@ public class CreateRelatedTermHandlerTests
             .Setup(mapper => mapper.Map<Entity>(dto))
             .Returns(entity);
 
-        SetupGetAllAsync(new List<Entity> { new() { Id = 2, Word = "Термін", TermId = 10 } });
-
-        // Act
-        var result = await _handler.Handle(command, CancellationToken.None);
-
-        // Assert
-        result.IsFailed.Should().BeTrue();
-        result.Errors.Should().ContainSingle()
-            .Which.Message.Should().Be(expectedError);
-        _loggerMock.Verify(logger => logger.LogError(command, expectedError), Times.Once);
-        _relatedTermRepositoryMock.Verify(repo => repo.Create(It.IsAny<Entity>()), Times.Never);
-        _repositoryWrapperMock.Verify(repo => repo.SaveChangesAsync(), Times.Never);
-    }
-
-    [Fact]
-    public async Task Handle_GetAllAsyncReturnsNull_ReturnsFailAndLogsError()
-    {
-        // Arrange
-        const string expectedError = "Слово з цим визначенням уже існує";
-        var dto = new RelatedTermDTO { Id = 1, Word = "Термін", TermId = 10 };
-        var command = new CreateRelatedTermCommand(dto);
-        var entity = new Entity { Id = 1, Word = "Термін", TermId = 10 };
-
-        _mapperMock
-            .Setup(mapper => mapper.Map<Entity>(dto))
-            .Returns(entity);
-
-        SetupGetAllAsync(null);
+        SetupRelatedTermExists(true);
 
         // Act
         var result = await _handler.Handle(command, CancellationToken.None);
@@ -161,7 +133,7 @@ public class CreateRelatedTermHandlerTests
             .Setup(mapper => mapper.Map<Entity>(dto))
             .Returns(entity);
 
-        SetupGetAllAsync(Enumerable.Empty<Entity>());
+        SetupRelatedTermExists(false);
 
         _relatedTermRepositoryMock
             .Setup(repo => repo.Create(entity))
@@ -193,28 +165,23 @@ public class CreateRelatedTermHandlerTests
         // Arrange
         var dto = new RelatedTermDTO { Word = "test", TermId = 10 };
         var command = new CreateRelatedTermCommand(dto);
-        Expression<Func<Entity, bool>>? capturedPredicate = null;
+        ISpecification<Entity>? capturedSpecification = null;
 
         _mapperMock
             .Setup(mapper => mapper.Map<Entity>(dto))
             .Returns(new Entity());
 
         _relatedTermRepositoryMock
-            .Setup(repository => repository.GetAllAsync(
-                It.IsAny<Expression<Func<Entity, bool>>>(),
-                It.IsAny<Func<IQueryable<Entity>, IIncludableQueryable<Entity, object>>>()))
-            .Callback((
-                Expression<Func<Entity, bool>> predicate,
-                Func<IQueryable<Entity>, IIncludableQueryable<Entity, object>>? _) =>
-                capturedPredicate = predicate)
-            .ReturnsAsync(Array.Empty<Entity>());
+            .Setup(repository => repository.AnyBySpecAsync(It.IsAny<ISpecification<Entity>>()))
+            .Callback((ISpecification<Entity> specification) => capturedSpecification = specification)
+            .ReturnsAsync(true);
 
         // Act
         await _handler.Handle(command, CancellationToken.None);
 
         // Assert
-        capturedPredicate.Should().NotBeNull();
-        capturedPredicate!.Compile()(new Entity
+        capturedSpecification.Should().NotBeNull();
+        capturedSpecification!.IsSatisfiedBy(new Entity
         {
             TermId = candidateTermId,
             Word = candidateWord,
@@ -234,7 +201,7 @@ public class CreateRelatedTermHandlerTests
             .Setup(mapper => mapper.Map<Entity>(dto))
             .Returns(entity);
 
-        SetupGetAllAsync(Array.Empty<Entity>());
+        SetupRelatedTermExists(false);
 
         _relatedTermRepositoryMock
             .Setup(repository => repository.Create(entity))
@@ -260,12 +227,10 @@ public class CreateRelatedTermHandlerTests
         _repositoryWrapperMock.Verify(wrapper => wrapper.SaveChangesAsync(), Times.Once);
     }
 
-    private void SetupGetAllAsync(IEnumerable<Entity>? terms)
+    private void SetupRelatedTermExists(bool exists)
     {
         _relatedTermRepositoryMock
-            .Setup(repo => repo.GetAllAsync(
-                It.IsAny<Expression<Func<Entity, bool>>>(),
-                It.IsAny<Func<IQueryable<Entity>, IIncludableQueryable<Entity, object>>>()))
-            .ReturnsAsync(terms!);
+            .Setup(repo => repo.AnyBySpecAsync(It.IsAny<ISpecification<Entity>>()))
+            .ReturnsAsync(exists);
     }
 }

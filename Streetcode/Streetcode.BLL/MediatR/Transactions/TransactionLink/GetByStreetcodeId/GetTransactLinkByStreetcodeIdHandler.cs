@@ -8,6 +8,7 @@ using Streetcode.BLL.DTO.Transactions;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.BLL.MediatR.ResultVariations;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Streetcode;
 
 namespace Streetcode.BLL.MediatR.Transactions.TransactionLink.GetByStreetcodeId;
 
@@ -30,8 +31,10 @@ public class GetTransactLinkByStreetcodeIdHandler : IRequestHandler<GetTransactL
 
         if (transactLink is null)
         {
-            if (await _repositoryWrapper.StreetcodeRepository
-                .GetFirstOrDefaultAsync(s => s.Id == request.StreetcodeId) == null)
+            var streetcodeExists = await _repositoryWrapper.StreetcodeRepository
+                .AnyBySpecAsync(new StreetcodeByIdSpec(request.StreetcodeId));
+
+            if (!streetcodeExists)
             {
                 string errorMsg = $"Cannot find a transaction link by a streetcode id: {request.StreetcodeId}, because such streetcode doesn`t exist";
                 _logger.LogError(request, errorMsg);

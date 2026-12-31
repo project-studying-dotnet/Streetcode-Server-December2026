@@ -4,6 +4,7 @@ using MediatR;
 using Streetcode.BLL.DTO.Streetcode.TextContent;
 using Streetcode.BLL.Interfaces.Logging;
 using Streetcode.DAL.Repositories.Interfaces.Base;
+using Streetcode.DAL.Specifications.Streetcode;
 
 using Entity = Streetcode.DAL.Entities.Streetcode.TextContent.RelatedTerm;
 
@@ -33,11 +34,10 @@ namespace Streetcode.BLL.MediatR.Streetcode.RelatedTerm.Create
                 return Result.Fail(new Error(errorMsg));
             }
 
-            var existingTerms = await _repository.RelatedTermRepository
-                .GetAllAsync(
-                predicate: rt => rt.TermId == request.RelatedTerm.TermId && rt.Word == request.RelatedTerm.Word);
+            var relatedTermExists = await _repository.RelatedTermRepository
+                .AnyBySpecAsync(new RelatedTermByTermIdAndWordSpec(request.RelatedTerm.TermId, request.RelatedTerm.Word));
 
-            if (existingTerms is null || existingTerms.Any())
+            if (relatedTermExists)
             {
                 const string errorMsg = "Слово з цим визначенням уже існує";
                 _logger.LogError(request, errorMsg);

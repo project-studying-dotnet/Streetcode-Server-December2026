@@ -25,7 +25,7 @@ public class ValidationBehaviorTests
 
         var result = await behavior.Handle(
             new TestRequest(name),
-            () =>
+            _ =>
             {
                 nextCalled = true;
                 return Task.FromResult(Result.Ok(Unit.Value));

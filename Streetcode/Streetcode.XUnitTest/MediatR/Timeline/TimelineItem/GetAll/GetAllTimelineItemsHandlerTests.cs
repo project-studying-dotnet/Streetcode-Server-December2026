@@ -1,7 +1,6 @@
-﻿using System.Linq.Expressions;
+﻿using Ardalis.Specification;
 using AutoMapper;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Query;
 using Moq;
 using Streetcode.BLL.DTO.Timeline;
 using Streetcode.BLL.Interfaces.Logging;
@@ -94,29 +93,25 @@ public class GetAllTimelineItemsHandlerTests
     [Fact]
     public async Task Handle_AnyRequest_RequestsItemsWithIncludedHistoricalContexts()
     {
-        Func<IQueryable<TimelineItemEntity>, IIncludableQueryable<TimelineItemEntity, object>>? capturedInclude = null;
+        ISpecification<TimelineItemEntity>? capturedSpecification = null;
 
         _timelineRepositoryMock
-            .Setup(repository => repository.GetAllAsync(
-                It.IsAny<Expression<Func<TimelineItemEntity, bool>>>(),
-                It.IsAny<Func<IQueryable<TimelineItemEntity>, IIncludableQueryable<TimelineItemEntity, object>>>()))
-            .Callback((
-                Expression<Func<TimelineItemEntity, bool>>? predicate,
-                Func<IQueryable<TimelineItemEntity>, IIncludableQueryable<TimelineItemEntity, object>>? include) =>
-                capturedInclude = include)
+            .Setup(repository => repository.GetAllBySpecAsync(It.IsAny<ISpecification<TimelineItemEntity>>()))
+            .Callback((ISpecification<TimelineItemEntity> specification) => capturedSpecification = specification)
             .ReturnsAsync(new List<TimelineItemEntity>());
 
         await _handler.Handle(new GetAllTimelineItemsQuery(), CancellationToken.None);
 
-        capturedInclude.Should().NotBeNull();
+        capturedSpecification.Should().NotBeNull();
+        capturedSpecification!.WhereExpressions.Should().BeEmpty();
+        capturedSpecification.IncludeExpressions.Select(include => include.Type).Should()
+            .Equal(IncludeTypeEnum.Include, IncludeTypeEnum.ThenInclude);
     }
 
     private void SetupGetAllAsync(IEnumerable<TimelineItemEntity>? items)
     {
         _timelineRepositoryMock
-            .Setup(repository => repository.GetAllAsync(
-                It.IsAny<Expression<Func<TimelineItemEntity, bool>>>(),
-                It.IsAny<Func<IQueryable<TimelineItemEntity>, IIncludableQueryable<TimelineItemEntity, object>>>()))
+            .Setup(repository => repository.GetAllBySpecAsync(It.IsAny<ISpecification<TimelineItemEntity>>()))
             .ReturnsAsync(items!);
     }
 

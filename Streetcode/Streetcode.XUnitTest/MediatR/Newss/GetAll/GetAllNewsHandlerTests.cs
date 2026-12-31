@@ -1,7 +1,6 @@
-using System.Linq.Expressions;
+using Ardalis.Specification;
 using AutoMapper;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Query;
 using Moq;
 using Streetcode.BLL.DTO.Media.Images;
 using Streetcode.BLL.DTO.News;
@@ -24,8 +23,7 @@ public class GetAllNewsHandlerTests
     private readonly Mock<ILoggerService> _loggerMock = new();
     private readonly GetAllNewsHandler _handler;
 
-    private Expression<Func<News, bool>>? _capturedPredicate;
-    private Func<IQueryable<News>, IIncludableQueryable<News, object>>? _capturedInclude;
+    private ISpecification<News>? _capturedSpecification;
 
     public GetAllNewsHandlerTests()
     {
@@ -140,26 +138,16 @@ public class GetAllNewsHandlerTests
         await _handler.Handle(new GetAllNewsQuery(), CancellationToken.None);
 
         // Assert
-        _capturedPredicate.Should().BeNull();
-
-        // Include() does nothing outside a real EF query, so only its presence is checked.
-        _capturedInclude.Should().NotBeNull();
+        _capturedSpecification.Should().NotBeNull();
+        _capturedSpecification!.WhereExpressions.Should().BeEmpty();
+        _capturedSpecification.IncludeExpressions.Should().ContainSingle();
     }
 
     private void SetupGetAllAsync(IEnumerable<News>? news)
     {
-        // Moq expressions cannot omit optional parameters (CS0854), so both are explicit.
         _newsRepositoryMock
-            .Setup(repository => repository.GetAllAsync(
-                It.IsAny<Expression<Func<News, bool>>>(),
-                It.IsAny<Func<IQueryable<News>, IIncludableQueryable<News, object>>>()))
-            .Callback((
-                Expression<Func<News, bool>>? predicate,
-                Func<IQueryable<News>, IIncludableQueryable<News, object>>? include) =>
-            {
-                _capturedPredicate = predicate;
-                _capturedInclude = include;
-            })
+            .Setup(repository => repository.GetAllBySpecAsync(It.IsAny<ISpecification<News>>()))
+            .Callback((ISpecification<News> specification) => _capturedSpecification = specification)
             .ReturnsAsync(news!);
     }
 

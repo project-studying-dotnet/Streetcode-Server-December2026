@@ -1,4 +1,5 @@
 using System.Linq.Expressions;
+using Ardalis.Specification;
 using AutoMapper;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore.Query;
@@ -26,8 +27,7 @@ public class GetNewsAndLinksByUrlHandlerTests
     private readonly Mock<ILoggerService> _loggerMock = new();
     private readonly GetNewsAndLinksByUrlHandler _handler;
 
-    private Expression<Func<News, bool>>? _capturedPredicate;
-    private Func<IQueryable<News>, IIncludableQueryable<News, object>>? _capturedInclude;
+    private ISpecification<News>? _capturedSpecification;
 
     public GetNewsAndLinksByUrlHandlerTests()
     {
@@ -157,13 +157,10 @@ public class GetNewsAndLinksByUrlHandlerTests
         await _handler.Handle(new GetNewsAndLinksByUrlQuery(NewsUrl), CancellationToken.None);
 
         // Assert
-        _capturedPredicate.Should().NotBeNull();
-        var matches = _capturedPredicate!.Compile();
-        matches(new News { URL = NewsUrl }).Should().BeTrue();
-        matches(new News { URL = "another-url" }).Should().BeFalse();
-
-        // Include() does nothing outside a real EF query, so only its presence is checked.
-        _capturedInclude.Should().NotBeNull();
+        _capturedSpecification.Should().NotBeNull();
+        _capturedSpecification!.IsSatisfiedBy(new News { URL = NewsUrl }).Should().BeTrue();
+        _capturedSpecification.IsSatisfiedBy(new News { URL = "another-url" }).Should().BeFalse();
+        _capturedSpecification.IncludeExpressions.Should().ContainSingle();
     }
 
     private static GetNewsAndLinksByUrlQuery CreateQuery(int newsId)
@@ -194,18 +191,9 @@ public class GetNewsAndLinksByUrlHandlerTests
 
     private void SetupGetFirstOrDefaultAsync(News? news)
     {
-        // Moq expressions cannot omit optional parameters (CS0854), so both are explicit.
         _newsRepositoryMock
-            .Setup(repository => repository.GetFirstOrDefaultAsync(
-                It.IsAny<Expression<Func<News, bool>>>(),
-                It.IsAny<Func<IQueryable<News>, IIncludableQueryable<News, object>>>()))
-            .Callback((
-                Expression<Func<News, bool>>? predicate,
-                Func<IQueryable<News>, IIncludableQueryable<News, object>>? include) =>
-            {
-                _capturedPredicate = predicate;
-                _capturedInclude = include;
-            })
+            .Setup(repository => repository.GetFirstOrDefaultBySpecAsync(It.IsAny<ISpecification<News>>()))
+            .Callback((ISpecification<News> specification) => _capturedSpecification = specification)
             .ReturnsAsync(news);
     }
 }

@@ -1,7 +1,6 @@
-﻿using System.Linq.Expressions;
+﻿using Ardalis.Specification;
 using AutoMapper;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Query;
 using Moq;
 using Streetcode.BLL.DTO.Timeline;
 using Streetcode.BLL.Interfaces.Logging;
@@ -77,38 +76,26 @@ public class GetTimelineItemByIdHandlerTests
     [Fact]
     public async Task Handle_AnyRequest_SearchesItemByRequestId()
     {
-        Expression<Func<TimelineItemEntity, bool>>? capturedPredicate = null;
-        Func<IQueryable<TimelineItemEntity>, IIncludableQueryable<TimelineItemEntity, object>>? capturedInclude = null;
+        ISpecification<TimelineItemEntity>? capturedSpecification = null;
 
         _timelineRepositoryMock
-            .Setup(repository => repository.GetFirstOrDefaultAsync(
-                It.IsAny<Expression<Func<TimelineItemEntity, bool>>>(),
-                It.IsAny<Func<IQueryable<TimelineItemEntity>, IIncludableQueryable<TimelineItemEntity, object>>>()))
-            .Callback((
-                Expression<Func<TimelineItemEntity, bool>>? predicate,
-                Func<IQueryable<TimelineItemEntity>, IIncludableQueryable<TimelineItemEntity, object>>? include) =>
-            {
-                capturedPredicate = predicate;
-                capturedInclude = include;
-            })
+            .Setup(repository => repository.GetFirstOrDefaultBySpecAsync(It.IsAny<ISpecification<TimelineItemEntity>>()))
+            .Callback((ISpecification<TimelineItemEntity> specification) => capturedSpecification = specification)
             .ReturnsAsync((TimelineItemEntity?)null);
 
         await _handler.Handle(new GetTimelineItemByIdQuery(TimelineItemId), CancellationToken.None);
 
-        capturedPredicate.Should().NotBeNull();
-        var matches = capturedPredicate!.Compile();
-        matches(new TimelineItemEntity { Id = TimelineItemId }).Should().BeTrue();
-        matches(new TimelineItemEntity { Id = TimelineItemId + 1 }).Should().BeFalse();
-
-        capturedInclude.Should().NotBeNull();
+        capturedSpecification.Should().NotBeNull();
+        capturedSpecification!.IsSatisfiedBy(new TimelineItemEntity { Id = TimelineItemId }).Should().BeTrue();
+        capturedSpecification.IsSatisfiedBy(new TimelineItemEntity { Id = TimelineItemId + 1 }).Should().BeFalse();
+        capturedSpecification.IncludeExpressions.Select(include => include.Type).Should()
+            .Equal(IncludeTypeEnum.Include, IncludeTypeEnum.ThenInclude);
     }
 
     private void SetupGetFirstOrDefaultAsync(TimelineItemEntity? item)
     {
         _timelineRepositoryMock
-            .Setup(repository => repository.GetFirstOrDefaultAsync(
-                It.IsAny<Expression<Func<TimelineItemEntity, bool>>>(),
-                It.IsAny<Func<IQueryable<TimelineItemEntity>, IIncludableQueryable<TimelineItemEntity, object>>>()))
+            .Setup(repository => repository.GetFirstOrDefaultBySpecAsync(It.IsAny<ISpecification<TimelineItemEntity>>()))
             .ReturnsAsync(item);
     }
 }

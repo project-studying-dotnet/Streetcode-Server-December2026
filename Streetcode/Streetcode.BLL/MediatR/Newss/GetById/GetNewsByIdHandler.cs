@@ -5,7 +5,7 @@ using Streetcode.BLL.DTO.News;
 using Streetcode.BLL.Interfaces.BlobStorage;
 using Streetcode.DAL.Entities.News;
 using Streetcode.DAL.Repositories.Interfaces.Base;
-using Microsoft.EntityFrameworkCore;
+using Streetcode.DAL.Specifications.Newss;
 using Streetcode.BLL.Interfaces.Logging;
 
 namespace Streetcode.BLL.MediatR.Newss.GetById
@@ -27,10 +27,8 @@ namespace Streetcode.BLL.MediatR.Newss.GetById
         public async Task<Result<NewsDTO>> Handle(GetNewsByIdQuery request, CancellationToken cancellationToken)
         {
             int id = request.id;
-            var newsDTO = _mapper.Map<NewsDTO>(await _repositoryWrapper.NewsRepository.GetFirstOrDefaultAsync(
-                predicate: sc => sc.Id == id,
-                include: scl => scl
-                    .Include(sc => sc.Image)));
+            var newsDTO = _mapper.Map<NewsDTO>(await _repositoryWrapper.NewsRepository
+                .GetFirstOrDefaultBySpecAsync(new NewsByIdSpec(id)));
             if(newsDTO is null)
             {
                 string errorMsg = $"No news by entered Id - {id}";

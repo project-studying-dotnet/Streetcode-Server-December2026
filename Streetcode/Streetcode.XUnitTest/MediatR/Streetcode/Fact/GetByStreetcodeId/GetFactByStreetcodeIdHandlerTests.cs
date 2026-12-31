@@ -1,7 +1,7 @@
-using System.Linq.Expressions;
+using Ardalis.Specification;
 using AutoMapper;
 using FluentAssertions;
-using Microsoft.EntityFrameworkCore.Query;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Streetcode.BLL.Interfaces.BlobStorage;
 using Streetcode.BLL.Interfaces.Logging;
@@ -32,12 +32,14 @@ public class GetFactByStreetcodeIdHandlerTests
             .Setup(wrapper => wrapper.FactRepository)
             .Returns(_factRepositoryMock.Object);
 
-        var mapper = new MapperConfiguration(config =>
-        {
-            config.AddProfile<FactProfile>();
-            config.AddProfile<ImageProfile>();
-            config.AddProfile<ImageDetailsProfile>();
-        }).CreateMapper();
+        var mapper = new MapperConfiguration(
+            config =>
+            {
+                config.AddProfile<FactProfile>();
+                config.AddProfile<ImageProfile>();
+                config.AddProfile<ImageDetailsProfile>();
+            },
+            NullLoggerFactory.Instance).CreateMapper();
 
         _handler = new GetFactByStreetcodeIdHandler(
             _repositoryWrapperMock.Object,
@@ -150,24 +152,19 @@ public class GetFactByStreetcodeIdHandlerTests
     public async Task Handle_AnyRequest_SearchesFactsByRequestStreetcodeId()
     {
         // Arrange
-        Expression<Func<FactEntity, bool>>? capturedPredicate = null;
+        ISpecification<FactEntity>? capturedSpecification = null;
         _factRepositoryMock
-            .Setup(repository => repository.GetAllAsync(
-                It.IsAny<Expression<Func<FactEntity, bool>>>(),
-                It.IsAny<Func<IQueryable<FactEntity>, IIncludableQueryable<FactEntity, object>>>()))
-            .Callback((
-                Expression<Func<FactEntity, bool>>? predicate,
-                Func<IQueryable<FactEntity>, IIncludableQueryable<FactEntity, object>>? include) =>
-                capturedPredicate = predicate)
+            .Setup(repository => repository.GetAllBySpecAsync(It.IsAny<ISpecification<FactEntity>>()))
+            .Callback((ISpecification<FactEntity> specification) => capturedSpecification = specification)
             .ReturnsAsync(new List<FactEntity>());
 
         // Act
         await _handler.Handle(new GetFactByStreetcodeIdQuery(StreetcodeId), CancellationToken.None);
 
         // Assert
-        var matches = capturedPredicate!.Compile();
-        matches(new FactEntity { StreetcodeId = StreetcodeId }).Should().BeTrue();
-        matches(new FactEntity { StreetcodeId = StreetcodeId + 1 }).Should().BeFalse();
+        capturedSpecification.Should().NotBeNull();
+        capturedSpecification!.IsSatisfiedBy(new FactEntity { StreetcodeId = StreetcodeId }).Should().BeTrue();
+        capturedSpecification.IsSatisfiedBy(new FactEntity { StreetcodeId = StreetcodeId + 1 }).Should().BeFalse();
     }
 
     private static FactEntity CreateFact(int id, int index) => new()
@@ -182,9 +179,8 @@ public class GetFactByStreetcodeIdHandlerTests
     private void SetupFactRepository(IEnumerable<FactEntity>? facts)
     {
         _factRepositoryMock
-            .Setup(repository => repository.GetAllAsync(
-                It.IsAny<Expression<Func<FactEntity, bool>>>(),
-                It.IsAny<Func<IQueryable<FactEntity>, IIncludableQueryable<FactEntity, object>>>()))
-            .ReturnsAsync(facts!);
+            .Setup(repository => repository.GetAllBySpecAsync(It.IsAny<ISpecification<FactEntity>>()))
+            .ReturnsAsync((ISpecification<FactEntity> specification) =>
+                facts is null ? null! : specification.Evaluate(facts));
     }
 }

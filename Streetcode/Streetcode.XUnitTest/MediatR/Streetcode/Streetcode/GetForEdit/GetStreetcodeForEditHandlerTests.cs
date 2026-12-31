@@ -43,7 +43,8 @@ public class GetStreetcodeForEditHandlerTests
         result.IsSuccess.Should().BeTrue();
         StreetcodeAdminFormDTO expected = StreetcodeTestData.Form();
         expected.Alias = "Поетеса";
-        result.Value.Should().BeEquivalentTo(expected);
+        result.Value.IsPublished.Should().Be(status == StreetcodeStatus.Published);
+        result.Value.Should().BeEquivalentTo(expected, options => options.Excluding(x => x.IsPublished));
     }
 
     [Fact]

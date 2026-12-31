@@ -858,3 +858,27 @@ GO
 COMMIT;
 GO
 
+BEGIN TRANSACTION;
+GO
+
+IF NOT EXISTS(SELECT * FROM [entity_framework].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261228005204_AddStreetcodeDatePrecision')
+BEGIN
+    ALTER TABLE [streetcode].[streetcodes] ADD [EndDatePrecision] tinyint NULL;
+END;
+GO
+
+IF NOT EXISTS(SELECT * FROM [entity_framework].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261228005204_AddStreetcodeDatePrecision')
+BEGIN
+    ALTER TABLE [streetcode].[streetcodes] ADD [StartDatePrecision] tinyint NULL;
+END;
+GO
+
+IF NOT EXISTS(SELECT * FROM [entity_framework].[__EFMigrationsHistory] WHERE [MigrationId] = N'20261228005204_AddStreetcodeDatePrecision')
+BEGIN
+    INSERT INTO [entity_framework].[__EFMigrationsHistory] ([MigrationId], [ProductVersion])
+    VALUES (N'20261228005204_AddStreetcodeDatePrecision', N'6.0.11');
+END;
+GO
+
+COMMIT;
+GO

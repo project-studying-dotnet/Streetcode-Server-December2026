@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "documentationRules": {
+      "companyName": "Streetcode contributors",
+      "copyrightText": "Copyright (c) {companyName}. Licensed under the MIT license."
+    }
+  }
+}

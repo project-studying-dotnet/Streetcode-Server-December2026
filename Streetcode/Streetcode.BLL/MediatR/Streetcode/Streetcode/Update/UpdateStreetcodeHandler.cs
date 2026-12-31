@@ -1,6 +1,7 @@
 using AutoMapper;
 using FluentResults;
 using MediatR;
+using Streetcode.BLL.DTO.Streetcode;
 using Streetcode.BLL.Interfaces.Logging;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Streetcode.DAL.Entities.Streetcode;
@@ -53,6 +54,21 @@ public class UpdateStreetcodeHandler
             return Result.Fail<Unit>(message);
         }
 
+        DateTime? endDate = request.Form.EndDateSpecified
+            ? request.Form.EventEndOrPersonDeathDate
+            : streetcode.EventEndOrPersonDeathDate;
+        StreetcodeDatePrecision? endPrecision = request.Form.EndDateSpecified
+            ? request.Form.EndDatePrecision
+            : streetcode.EndDatePrecision;
+
+        if (request.Form.IsEndDateBeforeStart(
+            endDate, request.Form.StartDatePrecision ?? streetcode.StartDatePrecision, endPrecision))
+        {
+            const string message = StreetcodeAdminFormDTO.InvalidDateRangeMessage;
+            _logger.LogError(request, message);
+            return Result.Fail<Unit>(message);
+        }
+
         Result validation = await StreetcodeFormWriter.CheckUniquenessAsync(
             repository,
             request.Form,
@@ -69,6 +85,11 @@ public class UpdateStreetcodeHandler
             repository, streetcode, type);
 
         _mapper.Map(request.Form, tracked);
+        if (request.Form.Publish)
+        {
+            tracked.Status = StreetcodeStatus.Published;
+        }
+
         tracked.UpdatedAt = DateTime.UtcNow;
 
         Result result = await StreetcodeFormWriter.SaveAsync(_repositories);

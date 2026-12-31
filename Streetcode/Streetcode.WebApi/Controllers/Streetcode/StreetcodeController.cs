@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+using System.Net;
 using Microsoft.AspNetCore.Mvc;
 using Streetcode.BLL.DTO.AdditionalContent.Filter;
 using Streetcode.BLL.DTO.Streetcode;
@@ -18,11 +20,28 @@ namespace Streetcode.WebApi.Controllers.Streetcode;
 
 public class StreetcodeController : BaseApiController
 {
+    private readonly IWebHostEnvironment _environment;
+
+    public StreetcodeController(IWebHostEnvironment environment)
+    {
+        _environment = environment;
+    }
+
+    [BindProperty]
+    [FromHeader(Name = "Origin")]
+    [DisplayFormat(ConvertEmptyStringToNull = false)]
+    public string? RequestOrigin { get; set; }
+
     [HttpPost]
     public async Task<IActionResult> Create(
         [FromBody] StreetcodeAdminFormDTO form,
         CancellationToken cancellationToken)
     {
+        if (form.Publish && !CanPublishLocally())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         return HandleResult(
             await Mediator.Send(new CreateStreetcodeCommand(form), cancellationToken));
     }
@@ -37,9 +56,14 @@ public class StreetcodeController : BaseApiController
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(
         int id,
-        [FromBody] StreetcodeAdminFormDTO form,
+        [FromBody] UpdateStreetcodeAdminFormDTO form,
         CancellationToken cancellationToken)
     {
+        if (form.Publish && !CanPublishLocally())
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+
         return HandleResult(
             await Mediator.Send(new UpdateStreetcodeCommand(id, form), cancellationToken));
     }
@@ -96,5 +120,18 @@ public class StreetcodeController : BaseApiController
     public async Task<IActionResult> GetById([FromRoute] int id)
     {
         return HandleResult(await Mediator.Send(new GetStreetcodeByIdQuery(id)));
+    }
+
+    // Until authentication is configured, only allow local preview requests.
+    private bool CanPublishLocally()
+    {
+        var address = HttpContext.Connection.RemoteIpAddress;
+        if (!_environment.IsEnvironment("Local") || address is null || !IPAddress.IsLoopback(address))
+        {
+            return false;
+        }
+
+        return RequestOrigin is null ||
+            (Uri.TryCreate(RequestOrigin, UriKind.Absolute, out var uri) && uri.IsLoopback);
     }
 }

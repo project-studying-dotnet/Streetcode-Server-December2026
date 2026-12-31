@@ -32,6 +32,10 @@ public class UpdateStreetcodeHandlerTests
             ? new PersonStreetcode { FirstName = "Old", LastName = "Name" }
             : new EventStreetcode();
         existing.Id = 42;
+        DateTime endDate = new(1913, 8, 1);
+        existing.EventEndOrPersonDeathDate = endDate;
+        existing.StartDatePrecision = StreetcodeDatePrecision.Year;
+        existing.EndDatePrecision = StreetcodeDatePrecision.Month;
         existing.ViewCount = 100;
         existing.Status = StreetcodeStatus.Published;
         Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
@@ -55,6 +59,9 @@ public class UpdateStreetcodeHandlerTests
             ? StreetcodeTypeDiscriminators.StreetcodePersonType
             : StreetcodeTypeDiscriminators.StreetcodeEventType);
         entry.Entity.Id.Should().Be(42);
+        entry.Entity.EventEndOrPersonDeathDate.Should().Be(endDate);
+        entry.Entity.StartDatePrecision.Should().Be(StreetcodeDatePrecision.Year);
+        entry.Entity.EndDatePrecision.Should().Be(StreetcodeDatePrecision.Month);
         entry.Entity.ViewCount.Should().Be(100);
         entry.Entity.Status.Should().Be(StreetcodeStatus.Published);
 
@@ -152,6 +159,96 @@ public class UpdateStreetcodeHandlerTests
         result.IsFailed.Should().BeTrue();
         _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
         result.Errors.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_OmittedEndDateBeforeNewStart_RejectsUpdateWithoutChangingRecord()
+    {
+        PersonStreetcode existing = Person();
+        existing.EventStartOrPersonBirthDate = new DateTime(1600, 1, 1);
+        existing.EventEndOrPersonDeathDate = new DateTime(1700, 1, 1);
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.EventStartOrPersonBirthDate = new DateTime(1814, 1, 1);
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.IsFailed.Should().BeTrue();
+        result.Errors.Should().ContainSingle(error => error.Message.Contains("end date"));
+        _logger.Verify(log => log.LogError(It.IsAny<object>(), It.IsAny<string>()), Times.Once);
+        repositories.Verify(r => r.SaveChangesAsync(), Times.Never);
+        existing.EventStartOrPersonBirthDate.Should().Be(new DateTime(1600, 1, 1));
+        existing.EventEndOrPersonDeathDate.Should().Be(new DateTime(1700, 1, 1));
+    }
+
+    [Fact]
+    public async Task Handle_OmittedEndDateInSameMonth_UsesStoredEndPrecision()
+    {
+        PersonStreetcode existing = Person();
+        existing.EventEndOrPersonDeathDate = new DateTime(1917, 3, 1);
+        existing.EndDatePrecision = StreetcodeDatePrecision.Month;
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.EventStartOrPersonBirthDate = new DateTime(1917, 3, 15);
+        form.StartDatePrecision = StreetcodeDatePrecision.Day;
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.IsSuccess.Should().BeTrue();
+        repositories.Verify(r => r.SaveChangesAsync(), Times.Once);
+        existing.EventEndOrPersonDeathDate.Should().Be(new DateTime(1917, 3, 1));
+        existing.EndDatePrecision.Should().Be(StreetcodeDatePrecision.Month);
+    }
+
+    [Theory]
+    [InlineData(StreetcodeDatePrecision.Year, true)]
+    [InlineData(StreetcodeDatePrecision.Day, false)]
+    public async Task Handle_OmittedStartPrecision_UsesStoredStartPrecision(
+        StreetcodeDatePrecision storedPrecision, bool valid)
+    {
+        PersonStreetcode existing = Person();
+        existing.StartDatePrecision = storedPrecision;
+        var form = new UpdateStreetcodeAdminFormDTO
+        {
+            Index = existing.Index,
+            StreetcodeType = StreetcodeType.Person,
+            Title = "Оновлена назва",
+            TransliterationUrl = "updated-streetcode",
+            DateString = "1917",
+            EventStartOrPersonBirthDate = new DateTime(1917, 3, 15),
+            EventEndOrPersonDeathDate = new DateTime(1917, 3, 1),
+            EndDatePrecision = StreetcodeDatePrecision.Day,
+        };
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.IsSuccess.Should().Be(valid);
+        repositories.Verify(r => r.SaveChangesAsync(), valid ? Times.Once() : Times.Never());
+        existing.StartDatePrecision.Should().Be(storedPrecision);
+    }
+
+    [Fact]
+    public async Task Handle_ExplicitNullEndDate_AllowsNewStartAfterOldEnd()
+    {
+        PersonStreetcode existing = Person();
+        existing.EventStartOrPersonBirthDate = new DateTime(1600, 1, 1);
+        existing.EventEndOrPersonDeathDate = new DateTime(1700, 1, 1);
+        StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
+        form.EventStartOrPersonBirthDate = new DateTime(1814, 1, 1);
+        form.EventEndOrPersonDeathDate = null;
+        Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories(existing);
+        UpdateStreetcodeHandler handler = new(repositories.Object, StreetcodeTestData.Mapper, _logger.Object);
+
+        Result<Unit> result = await handler.Handle(new UpdateStreetcodeCommand(42, form), default);
+
+        result.IsSuccess.Should().BeTrue();
+        repositories.Verify(r => r.SaveChangesAsync(), Times.Once);
+        existing.EventStartOrPersonBirthDate.Should().Be(new DateTime(1814, 1, 1));
+        existing.EventEndOrPersonDeathDate.Should().BeNull();
     }
 
     private static PersonStreetcode Person() => new()

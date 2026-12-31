@@ -23,6 +23,8 @@ public class CreateStreetcodeHandlerTests
     {
         StreetcodeAdminFormDTO form = StreetcodeTestData.Form();
         form.StreetcodeType = type;
+        form.EventEndOrPersonDeathDate = new DateTime(1913, 8, 1);
+        form.DateString = "13 (25) лютого 1871 – 1 серпня 1913";
         Mock<IRepositoryWrapper> repositories = StreetcodeTestData.Repositories();
         repositories.Setup(r => r.StreetcodeRepository.CreateAsync(It.IsAny<StreetcodeContent>()))
             .ReturnsAsync((StreetcodeContent row) =>
@@ -36,6 +38,12 @@ public class CreateStreetcodeHandlerTests
 
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().Be(42);
+        repositories.Verify(
+            r => r.StreetcodeRepository.CreateAsync(It.Is<StreetcodeContent>(row =>
+                row.EventStartOrPersonBirthDate == form.EventStartOrPersonBirthDate &&
+                row.EventEndOrPersonDeathDate == form.EventEndOrPersonDeathDate &&
+                row.DateString == form.DateString)),
+            Times.Once);
     }
 
     [Theory]

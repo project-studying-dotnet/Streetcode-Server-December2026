@@ -58,6 +58,10 @@ public class StreetcodeContent
 
     public DateTime? EventEndOrPersonDeathDate { get; set; }
 
+    public StreetcodeDatePrecision? StartDatePrecision { get; set; }
+
+    public StreetcodeDatePrecision? EndDatePrecision { get; set; }
+
     public int? AudioId { get; set; }
 
     public Text? Text { get; set; }
